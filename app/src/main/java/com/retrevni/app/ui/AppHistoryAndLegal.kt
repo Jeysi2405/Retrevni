@@ -25,6 +25,13 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.5.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.CHANGED, "Made the floating navigation bar solid opaque across the app"),
+                ChangeEntry(ChangeKind.CHANGED, "Upgraded photo skeleton loading with a staggered silk shimmer, subtle photo frame silhouette, and smooth reveal"),
+            )
+        ),
+        VersionChangelog(
             version = "2.4.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Date taken badge in the top-left corner of photos"),

@@ -3,6 +3,7 @@ package com.retrevni.app.ui.components
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -48,9 +49,15 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -292,7 +299,7 @@ fun OutlinedThreeDotButton(
 }
 
 /**
- * Concentric frosted-glass floating capsule navigation bar inspired by translucent liquid glass.
+ * Solid opaque floating capsule navigation bar with a crisp concentric rim border.
  * Keeps a tight 4.dp rim padding so each item's pressed pill nests cleanly inside the outer border.
  */
 @Composable
@@ -303,33 +310,33 @@ fun FrostedFloatingNavBar(
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = LocalStudioColors.current.isDark
-    val glassFill = if (isDark) {
+    val solidFill = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF282624).copy(alpha = 0.72f),
-                Color(0xFF171615).copy(alpha = 0.80f)
+                Color(0xFF202022),
+                Color(0xFF141416)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.84f),
-                Color(0xFFEFF2F7).copy(alpha = 0.76f)
+                Color(0xFFFFFFFF),
+                Color(0xFFF4F6F9)
             )
         )
     }
-    val glassBorder = if (isDark) {
+    val rimBorder = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.36f),
-                Color.White.copy(alpha = 0.14f)
+                Color.White.copy(alpha = 0.24f),
+                Color.White.copy(alpha = 0.10f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xFF94A3B8).copy(alpha = 0.36f)
+                Color(0xFFCBD5E1),
+                Color(0xFF94A3B8).copy(alpha = 0.55f)
             )
         )
     }
@@ -337,41 +344,15 @@ fun FrostedFloatingNavBar(
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (isDark) 22.dp else 14.dp,
+                elevation = if (isDark) 20.dp else 14.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.18f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.62f else 0.18f)
             )
             .clip(CircleShape)
+            .background(solidFill)
+            .border(width = 1.dp, brush = rimBorder, shape = CircleShape)
     ) {
-        // Frosted haze backdrop layer (blurred softly on API 31+ without affecting text sharpness)
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .then(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(20.dp, BlurredEdgeTreatment.Rectangle)
-                    } else {
-                        Modifier
-                    }
-                )
-                .background(glassFill)
-        )
-
-        // Subtle glass specular sheen across top edge + luminous rim outline
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.13f else 0.55f),
-                        0.42f to Color.Transparent,
-                        1f to Color.Transparent
-                    )
-                )
-                .border(width = 1.dp, brush = glassBorder, shape = CircleShape)
-        )
-
         Row(
             modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
@@ -474,9 +455,11 @@ fun FrostedNavActionItem(
     }
 }
 
+private val PremiumRevealEase = CubicBezierEasing(0.22f, 0f, 0.12f, 1f)
+
 /**
- * Viewport-lazy thumbnail renderer with a slow shimmer skeleton placeholder while decoding
- * and a calm, slow fade-in reveal once the image is ready.
+ * Viewport-lazy thumbnail renderer with a sculpted, slow premium skeleton shimmer placeholder
+ * and a silky, organically staggered reveal once the image is decoded.
  * Because LazyVerticalGrid only composes visible tiles, Coil only decodes photos currently on screen.
  */
 @Composable
@@ -488,23 +471,38 @@ fun SkeletonPhotoThumbnail(
 ) {
     val context = LocalContext.current
     val isDark = LocalStudioColors.current.isDark
-    var isLoaded by remember(data) { mutableStateOf(false) }
+    val tilePhaseOffset = remember(data) {
+        ((data.hashCode() and 0x7FFFFFFF) % 7) * 0.08f
+    }
+
+    var decoded by remember(data) { mutableStateOf(false) }
+    var readyToReveal by remember(data) { mutableStateOf(false) }
+
+    LaunchedEffect(data, decoded) {
+        if (decoded && !readyToReveal) {
+            // Brief organic stagger so newly visible viewport photos glide in smoothly after the shimmer
+            val staggerMs = 180L + ((data.hashCode() and 0x7FFFFFFF) % 5) * 35L
+            delay(staggerMs)
+            readyToReveal = true
+        }
+    }
 
     val imageAlpha by animateFloatAsState(
-        targetValue = if (isLoaded) 1f else 0f,
-        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        targetValue = if (readyToReveal) 1f else 0f,
+        animationSpec = tween(durationMillis = 680, easing = PremiumRevealEase),
         label = "skeleton_photo_alpha"
     )
     val imageScale by animateFloatAsState(
-        targetValue = if (isLoaded) 1f else 0.96f,
-        animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        targetValue = if (readyToReveal) 1f else 0.975f,
+        animationSpec = tween(durationMillis = 700, easing = PremiumRevealEase),
         label = "skeleton_photo_scale"
     )
 
     Box(modifier = modifier) {
-        if (imageAlpha < 0.99f) {
-            SlowSkeletonShimmer(
+        if (imageAlpha < 0.995f) {
+            PremiumSkeletonShimmer(
                 isDark = isDark,
+                phaseOffset = tilePhaseOffset,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = (1f - imageAlpha).coerceIn(0f, 1f) }
@@ -519,8 +517,8 @@ fun SkeletonPhotoThumbnail(
                 .build(),
             contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
-            onSuccess = { isLoaded = true },
-            onError = { isLoaded = true },
+            onSuccess = { decoded = true },
+            onError = { decoded = true },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
@@ -533,35 +531,112 @@ fun SkeletonPhotoThumbnail(
 }
 
 @Composable
-private fun SlowSkeletonShimmer(
+private fun PremiumSkeletonShimmer(
     isDark: Boolean,
+    phaseOffset: Float,
     modifier: Modifier = Modifier,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "photo_skeleton_shimmer")
-    val shimmerProgress by infiniteTransition.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.6f,
+    val infiniteTransition = rememberInfiniteTransition(label = "premium_skeleton_shimmer")
+    val rawSweep by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2500, easing = LinearEasing),
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "skeleton_sweep"
     )
+    val breath by infiniteTransition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "skeleton_breath"
+    )
 
-    val baseColor = if (isDark) Color(0xFF14161D) else Color(0xFFE5EAF0)
-    val highlightColor = if (isDark) Color(0xFF272C3A) else Color(0xFFF8FAFC)
+    val sweep = ((rawSweep + phaseOffset) % 1f) * 2.4f - 0.7f
+
+    val baseTop = if (isDark) Color(0xFF13151C) else Color(0xFFE7ECF2)
+    val baseBottom = if (isDark) Color(0xFF0E1015) else Color(0xFFF1F4F8)
+    val sheenPeak = if (isDark) Color(0xFF2D3344) else Color(0xFFFFFFFF)
+    val sheenMid = if (isDark) Color(0xFF1E222E) else Color(0xFFF8FAFC)
+    val glyphColor = if (isDark) Color.White.copy(alpha = 0.08f + 0.04f * breath) else Color(0xFF64748B).copy(alpha = 0.14f + 0.06f * breath)
+    val rimColor = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.72f)
 
     Canvas(modifier = modifier) {
-        drawRect(color = baseColor)
-        val bandWidth = size.width * 0.65f
-        val startX = size.width * shimmerProgress - bandWidth
-        val endX = size.width * shimmerProgress + bandWidth
+        // 1. Velvety neutral sculpted base gradient
+        drawRect(
+            brush = Brush.verticalGradient(
+                colors = listOf(baseTop, baseBottom)
+            )
+        )
+
+        // 2. Soft breathing ambient center glow
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    sheenMid.copy(alpha = 0.55f * breath),
+                    Color.Transparent
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.46f),
+                radius = size.maxDimension * 0.65f
+            )
+        )
+
+        // 3. Minimalist centered photo silhouette mark
+        val frameW = size.width * 0.30f
+        val frameH = size.height * 0.24f
+        val left = (size.width - frameW) * 0.5f
+        val top = (size.height - frameH) * 0.5f
+        val strokeW = 1.25.dp.toPx()
+
+        drawRoundRect(
+            color = glyphColor,
+            topLeft = Offset(left, top),
+            size = Size(frameW, frameH),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+            style = Stroke(width = strokeW)
+        )
+        drawCircle(
+            color = glyphColor,
+            radius = frameH * 0.11f,
+            center = Offset(left + frameW * 0.28f, top + frameH * 0.34f)
+        )
+        val mountain = Path().apply {
+            moveTo(left + frameW * 0.14f, top + frameH * 0.80f)
+            lineTo(left + frameW * 0.42f, top + frameH * 0.52f)
+            lineTo(left + frameW * 0.60f, top + frameH * 0.68f)
+            lineTo(left + frameW * 0.74f, top + frameH * 0.54f)
+            lineTo(left + frameW * 0.88f, top + frameH * 0.80f)
+        }
+        drawPath(
+            path = mountain,
+            color = glyphColor,
+            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+
+        // 4. Slow angled 5-stop silk specular highlight ribbon sweeping diagonally
+        val band = size.width * 0.58f
+        val startX = size.width * sweep - band
+        val endX = size.width * sweep + band
         drawRect(
             brush = Brush.linearGradient(
-                colors = listOf(baseColor, highlightColor, baseColor),
+                0.0f to Color.Transparent,
+                0.30f to sheenMid.copy(alpha = 0.25f),
+                0.50f to sheenPeak.copy(alpha = if (isDark) 0.58f else 0.75f),
+                0.70f to sheenMid.copy(alpha = 0.25f),
+                1.0f to Color.Transparent,
                 start = Offset(startX, 0f),
-                end = Offset(endX, size.height)
+                end = Offset(endX, size.height * 0.75f)
             )
+        )
+
+        // 5. Crisp subtle inner hairline frame
+        drawRect(
+            color = rimColor,
+            style = Stroke(width = 0.75.dp.toPx())
         )
     }
 }
