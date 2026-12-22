@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -103,17 +104,12 @@ fun SettingsUpdateDialog(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Updates Card — labels only
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(StudioColors.SurfaceElevated)
-                    .border(1.dp, StudioColors.Border, RoundedCornerShape(16.dp))
-                    .padding(16.dp)
-            ) {
+            // App Updates — directly inside Settings (no nested inner card)
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.SystemUpdate,

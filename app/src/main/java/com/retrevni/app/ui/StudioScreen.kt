@@ -1,6 +1,7 @@
 package com.retrevni.app.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
 import com.retrevni.app.ui.components.RetrevniLogo
@@ -166,7 +168,11 @@ fun StudioScreen(
                 )
             }
 
-            if (uiState.isPhotoPickerOpen) {
+            AnimatedVisibility(
+                visible = uiState.isPhotoPickerOpen,
+                enter = slideInVertically { it / 6 } + fadeIn(),
+                exit = slideOutVertically { it / 6 } + fadeOut()
+            ) {
                 InAppPhotoPickerDialog(
                     devicePhotos = uiState.devicePhotos,
                     isLoading = uiState.isLoadingDevicePhotos,
@@ -425,46 +431,14 @@ private fun SinglePhotoStudio(
                 )
             }
 
-            OutlinedButton(
+            AnimatedSaveButton(
+                label = "Save",
+                enabled = photo.isInverted,
+                isSaving = photo.isSaving,
+                isSaved = photo.savedResult != null,
                 onClick = onSave,
-                enabled = photo.isInverted && !photo.isSaving,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (photo.isInverted) StudioColors.AccentMint else StudioColors.Border
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (photo.isInverted) {
-                        StudioColors.AccentMint.copy(alpha = 0.14f)
-                    } else {
-                        StudioColors.Surface
-                    },
-                    contentColor = if (photo.isInverted) StudioColors.AccentMint else StudioColors.TextSecondary,
-                    disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
-                ),
-                contentPadding = PaddingValues(vertical = 16.dp),
                 modifier = Modifier.weight(1f)
-            ) {
-                if (photo.isSaving) {
-                    CircularProgressIndicator(
-                        color = StudioColors.AccentMint,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (photo.savedResult != null) Icons.Rounded.Check else Icons.Rounded.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (photo.savedResult != null) "Saved" else "Save",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -630,46 +604,16 @@ private fun BatchPhotoStudio(
             }
 
             val canSave = uiState.invertedCount > 0 && !uiState.isSavingAny
-            OutlinedButton(
-                onClick = onSaveAll,
+            val allInvertedSaved = uiState.invertedCount > 0 &&
+                uiState.photos.filter { it.isInverted }.all { it.savedResult != null }
+            AnimatedSaveButton(
+                label = if (uiState.invertedCount > 0) "Save (${uiState.invertedCount})" else "Save All",
                 enabled = canSave,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (canSave) StudioColors.AccentMint else StudioColors.Border
-                ),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (canSave) {
-                        StudioColors.AccentMint.copy(alpha = 0.14f)
-                    } else {
-                        StudioColors.Surface
-                    },
-                    contentColor = if (canSave) StudioColors.AccentMint else StudioColors.TextSecondary,
-                    disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
-                ),
-                contentPadding = PaddingValues(vertical = 16.dp),
+                isSaving = uiState.isSavingAny,
+                isSaved = allInvertedSaved,
+                onClick = onSaveAll,
                 modifier = Modifier.weight(1f)
-            ) {
-                if (uiState.isSavingAny) {
-                    CircularProgressIndicator(
-                        color = StudioColors.AccentMint,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = null,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (uiState.invertedCount > 0) "Save (${uiState.invertedCount})" else "Save All",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
+            )
         }
     }
 }
@@ -814,18 +758,15 @@ private fun InspectPhotoDialog(
     onToggleInvert: () -> Unit,
     onSave: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    BackHandler(onBack = onDismiss)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioColors.Background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(StudioColors.Background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(16.dp)
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -897,43 +838,16 @@ private fun InspectPhotoDialog(
                     )
                 }
 
-                OutlinedButton(
+                AnimatedSaveButton(
+                    label = "Save",
+                    enabled = photo.isInverted,
+                    isSaving = photo.isSaving,
+                    isSaved = photo.savedResult != null,
                     onClick = onSave,
-                    enabled = photo.isInverted && !photo.isSaving,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (photo.isInverted) StudioColors.AccentMint else StudioColors.Border
-                    ),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = StudioColors.AccentMint,
-                        disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
-                    ),
-                    contentPadding = PaddingValues(vertical = 15.dp),
                     modifier = Modifier.weight(1f)
-                ) {
-                    if (photo.isSaving) {
-                        CircularProgressIndicator(
-                            color = StudioColors.AccentMint,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (photo.savedResult != null) Icons.Rounded.Check else Icons.Rounded.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (photo.savedResult != null) "Saved" else "Save",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                )
             }
         }
-    }
 }
 
 @Composable
