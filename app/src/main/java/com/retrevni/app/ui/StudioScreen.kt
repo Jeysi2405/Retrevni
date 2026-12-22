@@ -45,7 +45,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,6 +80,7 @@ import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.ui.components.AnimatedSaveButton
+import com.retrevni.app.ui.components.CurlyProgressBar
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
@@ -93,6 +93,7 @@ private val SnappyEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 @Composable
 fun StudioScreen(
     uiState: StudioUiState,
+    currentVersionName: String,
     hasFullPhotoAccess: Boolean,
     hasAnyPhotoAccess: Boolean,
     onPickPhotos: () -> Unit,
@@ -248,8 +249,13 @@ fun StudioScreen(
                 )
             }
 
-            if (uiState.isSettingsOpen) {
+            AnimatedVisibility(
+                visible = uiState.isSettingsOpen,
+                enter = slideInVertically(tween(200, easing = SnappyEase)) { it / 8 } + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(170, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+            ) {
                 SettingsUpdateDialog(
+                    currentVersion = currentVersionName,
                     updateState = uiState.updateState,
                     onCheckUpdates = onCheckUpdates,
                     onDownloadAndInstall = onDownloadUpdate,
@@ -276,22 +282,14 @@ private fun EmptyStudioHome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Ultra-clean top bar: Album top-left, Settings top-right (no logo, no app name)
+        // Minimal top bar: Settings top-right only
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.End
         ) {
-            IconButton(onClick = onOpenAlbum) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.Images,
-                    contentDescription = "Inverted Album",
-                    tint = StudioColors.TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     imageVector = PhosphorIcons.Regular.GearSix,
@@ -302,31 +300,62 @@ private fun EmptyStudioHome(
             }
         }
 
-        // Clean center CTA — no logo, no app name, no card
-        Button(
-            onClick = onPickPhotos,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = StudioColors.AccentWhite,
-                contentColor = StudioColors.Background
-            ),
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+        // Centered matching full-pill buttons: Select Photos + Album directly below
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-                .height(56.dp)
+                .padding(horizontal = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = PhosphorIcons.Fill.Images,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = "Select Photos",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            Button(
+                onClick = onPickPhotos,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioColors.AccentWhite,
+                    contentColor = StudioColors.Background
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Icon(
+                    imageVector = PhosphorIcons.Fill.Images,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Select Photos",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Button(
+                onClick = onOpenAlbum,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioColors.AccentWhite,
+                    contentColor = StudioColors.Background
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Icon(
+                    imageVector = PhosphorIcons.Regular.Images,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Album",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(36.dp))
@@ -664,16 +693,10 @@ private fun BatchPhotoStudio(
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = {
-                        if (progress.total > 0) progress.completed.toFloat() / progress.total else 0f
-                    },
-                    color = StudioColors.AccentBlue,
-                    trackColor = StudioColors.SurfaceElevated,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(CircleShape)
+                CurlyProgressBar(
+                    progress = if (progress.total > 0) progress.completed.toFloat() / progress.total else 0f,
+                    activeColor = StudioColors.AccentBlue,
+                    trackColor = StudioColors.Border
                 )
             }
         }

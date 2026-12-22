@@ -1,0 +1,165 @@
+package com.retrevni.app.ui
+
+enum class ChangeKind(val prefix: String) {
+    ADDED("+"),
+    CHANGED("~"),
+    REMOVED("-"),
+}
+
+data class ChangeEntry(
+    val kind: ChangeKind,
+    val text: String,
+)
+
+data class VersionChangelog(
+    val version: String,
+    val entries: List<ChangeEntry>,
+)
+
+data class LegalDocument(
+    val title: String,
+    val body: String,
+)
+
+object AppHistoryAndLegal {
+
+    val fullChangelog: List<VersionChangelog> = listOf(
+        VersionChangelog(
+            version = "1.7.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Full-screen Settings screen with complete changelog history and legal documents"),
+                ChangeEntry(ChangeKind.ADDED, "Curly wave download progress animation"),
+                ChangeEntry(ChangeKind.ADDED, "App name and version footer in Settings"),
+                ChangeEntry(ChangeKind.CHANGED, "Repositioned Album button below Select Photos with matching pill styling"),
+                ChangeEntry(ChangeKind.CHANGED, "Standardized changelog markers (+ added, ~ changed, - removed)"),
+                ChangeEntry(ChangeKind.REMOVED, "End stop-indicator dot on download progress bars"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.6.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "DM Sans typography bundled offline across the app"),
+                ChangeEntry(ChangeKind.ADDED, "Phosphor Regular and Fill icon set across all screens"),
+                ChangeEntry(ChangeKind.ADDED, "Hold-to-select in Inverted Album with top-right Edit, Save, and Delete actions"),
+                ChangeEntry(ChangeKind.ADDED, "30-day Recycle Bin inside the Inverted Album with Restore and Permanent Delete"),
+                ChangeEntry(ChangeKind.ADDED, "Undo All button above Save and default select-all with per-photo unselect for batch inversions"),
+                ChangeEntry(ChangeKind.CHANGED, "Save button color updated to studio cobalt blue"),
+                ChangeEntry(ChangeKind.CHANGED, "Redesigned app icon into a modern mirrored half-capsule mark"),
+                ChangeEntry(ChangeKind.REMOVED, "App logo and title from the main screen"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.5.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Undo button in the top-right corner of inverted photos"),
+                ChangeEntry(ChangeKind.ADDED, "Three-dot overflow menu on the invert screen"),
+                ChangeEntry(ChangeKind.ADDED, "Photo resolution label outside the top edge of the photo"),
+                ChangeEntry(ChangeKind.CHANGED, "Invert flow hides Save until inverted, then swaps cleanly from Invert to Save"),
+                ChangeEntry(ChangeKind.CHANGED, "Sped up invert animation to 0.5s and bounded it strictly to the photo size"),
+                ChangeEntry(ChangeKind.CHANGED, "Replaced top-left close icon with a Back arrow and rounded all buttons"),
+                ChangeEntry(ChangeKind.REMOVED, "Center-screen save check popup"),
+                ChangeEntry(ChangeKind.REMOVED, "App logo and version subtitle from Settings header"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.4.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Diagonal halftone dot-matrix GPU shader animation for photo inversion"),
+                ChangeEntry(ChangeKind.ADDED, "Dedicated Inverted Album viewer"),
+                ChangeEntry(ChangeKind.CHANGED, "Album filter inside the photo selector switched from swipeable pills to a dropdown menu"),
+                ChangeEntry(ChangeKind.REMOVED, "Main screen card container and logo frame outline"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.3.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Animated Save button with saving sheen and stroke-drawn checkmark"),
+                ChangeEntry(ChangeKind.CHANGED, "Converted photo selector into a native edge-to-edge overlay so bottom actions never clip"),
+                ChangeEntry(ChangeKind.REMOVED, "Nested inner card inside Settings"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.2.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Built-in MediaStore photo selector with album filters and unlimited multi-select"),
+                ChangeEntry(ChangeKind.REMOVED, "External system document picker redirection"),
+                ChangeEntry(ChangeKind.REMOVED, "Hint and helper texts across the app for a labels-only interface"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.1.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Settings screen with built-in GitHub Releases in-app updater"),
+                ChangeEntry(ChangeKind.CHANGED, "Extended photo inversion animation duration"),
+            )
+        ),
+        VersionChangelog(
+            version = "1.0.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Offline local horizontal photo mirroring engine"),
+                ChangeEntry(ChangeKind.ADDED, "Native libjpeg-turbo lossless DCT JPEG flip with EXIF orientation support"),
+                ChangeEntry(ChangeKind.ADDED, "Lossless PNG and WebP full-resolution export to Pictures/Retrevni"),
+                ChangeEntry(ChangeKind.ADDED, "Single-photo and unlimited batch studio modes"),
+            )
+        ),
+    )
+
+    val legalDocuments: List<LegalDocument> = listOf(
+        LegalDocument(
+            title = "Privacy Policy",
+            body = """
+Retrevni is designed to keep your photos private and local on your device.
+
+1. On-Device Photo Processing
+All photo viewing, mirroring, lossless saving, album browsing, and 30-day Recycle Bin storage happen 100% locally on your device. Your photos and photo metadata are never uploaded, transmitted, analyzed, or shared with any external server.
+
+2. Permissions
+• Photo / Media Access: Used solely to display your device photos in the in-app selector and your Inverted Album.
+• Storage Access (Android 8–9): Used solely to save lossless copies into Pictures/Retrevni.
+• Internet & Package Install Access: Used solely when you manually check for, download, or install app updates from GitHub Releases inside Settings.
+
+3. Data Collection
+Retrevni does not collect personal data, analytics, telemetry, crash reports, or advertising identifiers.
+
+4. Local Recycle Bin
+Photos deleted from the Inverted Album are kept in app-private local storage for up to 30 days so you can restore them, after which they are permanently erased from your device.
+            """.trimIndent()
+        ),
+        LegalDocument(
+            title = "Terms of Use",
+            body = """
+By using Retrevni, you agree to the following terms:
+
+1. Local Tool Usage
+Retrevni is provided as a local, offline utility for horizontally mirroring your own photos without quality loss. You retain full ownership and responsibility for all images you process and save.
+
+2. Originals & Backups
+Retrevni saves inverted copies into Pictures/Retrevni while leaving original photos untouched. Deleted album items remain in the local Recycle Bin for 30 days before permanent deletion.
+
+3. Software Provided As-Is
+Retrevni is provided "as is", without warranty of any kind, express or implied. In no event shall the developer be liable for any data loss or indirect damages arising from the use of this software.
+            """.trimIndent()
+        ),
+        LegalDocument(
+            title = "Open Source Licenses",
+            body = """
+Retrevni includes the following open-source software:
+
+• libjpeg-turbo (3.1.0)
+Licensed under the IJG (Independent JPEG Group) License, Modified (3-clause) BSD License, and zlib License. Used for true lossless JPEG DCT transformations.
+
+• Jetpack Compose & AndroidX Libraries
+Copyright The Android Open Source Project. Licensed under the Apache License, Version 2.0.
+
+• Coil 3 (coil-compose)
+Copyright Coil Contributors. Licensed under the Apache License, Version 2.0.
+
+• Phosphor Icons (Compose)
+Copyright Phosphor Icons Contributors. Licensed under the MIT License.
+
+• DM Sans Font Family
+Copyright The DM Sans Project Authors. Licensed under the SIL Open Font License, Version 1.1.
+            """.trimIndent()
+        ),
+    )
+}

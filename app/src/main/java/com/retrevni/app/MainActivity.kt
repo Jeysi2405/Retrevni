@@ -163,6 +163,7 @@ class MainActivity : ComponentActivity() {
 
                 StudioScreen(
                     uiState = uiState,
+                    currentVersionName = studioViewModel.currentVersionName,
                     hasFullPhotoAccess = fullAccess,
                     hasAnyPhotoAccess = anyAccess,
                     onPickPhotos = {
