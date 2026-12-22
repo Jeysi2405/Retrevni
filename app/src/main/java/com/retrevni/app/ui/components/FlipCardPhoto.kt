@@ -1,9 +1,9 @@
 package com.retrevni.app.ui.components
 
 import android.net.Uri
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,12 +26,14 @@ import coil3.request.crossfade
 import kotlin.math.PI
 import kotlin.math.sin
 
+private val SmoothFlipEasing = CubicBezierEasing(0.25f, 0.9f, 0.25f, 1.0f)
+
 /**
  * Hardware-accelerated 3D Horizontal Card Flip view.
  *
  * Rotating a flat 2D photo 180 degrees around the vertical Y-axis naturally mirrors it
- * left-to-right with zero texture swap flicker at the 90-degree midpoint, running at
- * 60–120 FPS even for 50MP+ photos.
+ * left-to-right with zero texture swap flicker at the 90-degree midpoint, running smoothly
+ * at 60–120 FPS even for 50MP+ photos.
  */
 @Composable
 fun FlipCardPhoto(
@@ -47,18 +49,17 @@ fun FlipCardPhoto(
 
     val rotationY by animateFloatAsState(
         targetValue = if (isInverted) 180f else 0f,
-        animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = 300f,
-            visibilityThreshold = 0.1f
+        animationSpec = tween(
+            durationMillis = 850,
+            easing = SmoothFlipEasing
         ),
         label = "retrevni_3d_flip"
     )
 
     val rad = (rotationY.toDouble() * PI / 180.0)
     val midFlipProgress = sin(rad).toFloat().coerceIn(0f, 1f)
-    val flipScale = 1f - (0.055f * midFlipProgress)
-    val sheenAlpha = 0.24f * midFlipProgress
+    val flipScale = 1f - (0.08f * midFlipProgress)
+    val sheenAlpha = 0.30f * midFlipProgress
 
     Box(
         modifier = modifier
@@ -66,7 +67,7 @@ fun FlipCardPhoto(
                 this.rotationY = rotationY
                 scaleX = flipScale
                 scaleY = flipScale
-                cameraDistance = 16f * density
+                cameraDistance = 15f * density
             }
             .clip(shape)
     ) {
@@ -88,9 +89,9 @@ fun FlipCardPhoto(
                     .background(
                         Brush.horizontalGradient(
                             colorStops = arrayOf(
-                                (sheenCenter - 0.35f).coerceIn(0f, 1f) to Color.Transparent,
+                                (sheenCenter - 0.38f).coerceIn(0f, 1f) to Color.Transparent,
                                 sheenCenter to Color.White.copy(alpha = sheenAlpha),
-                                (sheenCenter + 0.35f).coerceIn(0f, 1f) to Color.Transparent,
+                                (sheenCenter + 0.38f).coerceIn(0f, 1f) to Color.Transparent,
                             )
                         )
                     )

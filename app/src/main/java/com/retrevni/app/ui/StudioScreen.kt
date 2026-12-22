@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,11 +66,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.RetrevniLogo
+import com.retrevni.app.ui.components.SettingsUpdateDialog
 import com.retrevni.app.ui.theme.StudioColors
+import java.io.File
 
 @Composable
 fun StudioScreen(
     uiState: StudioUiState,
+    currentVersionName: String,
     onPickPhotos: () -> Unit,
     onToggleInvert: (Long) -> Unit,
     onToggleInvertAll: () -> Unit,
@@ -79,6 +83,11 @@ fun StudioScreen(
     onClearAll: () -> Unit,
     onInspectPhoto: (Long?) -> Unit,
     onDismissBanner: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onCloseSettings: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallApk: (File) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
 
@@ -89,7 +98,10 @@ fun StudioScreen(
         Box(modifier = Modifier.fillMaxSize()) {
             when {
                 uiState.photos.isEmpty() -> {
-                    EmptyStudioHome(onPickPhotos = onPickPhotos)
+                    EmptyStudioHome(
+                        onPickPhotos = onPickPhotos,
+                        onOpenSettings = onOpenSettings
+                    )
                 }
                 uiState.photos.size == 1 -> {
                     val photo = uiState.photos.first()
@@ -99,6 +111,7 @@ fun StudioScreen(
                         isBannerError = uiState.isBannerError,
                         onPickMore = onPickPhotos,
                         onClear = onClearAll,
+                        onOpenSettings = onOpenSettings,
                         onToggleInvert = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleInvert(photo.id)
@@ -112,6 +125,7 @@ fun StudioScreen(
                         uiState = uiState,
                         onPickMore = onPickPhotos,
                         onClear = onClearAll,
+                        onOpenSettings = onOpenSettings,
                         onToggleSingle = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onToggleInvert(id)
@@ -143,36 +157,59 @@ fun StudioScreen(
                     onSave = { onSaveSingle(inspected.id) }
                 )
             }
+
+            if (uiState.isSettingsOpen) {
+                SettingsUpdateDialog(
+                    currentVersion = currentVersionName,
+                    updateState = uiState.updateState,
+                    onCheckUpdates = onCheckUpdates,
+                    onDownloadAndInstall = onDownloadUpdate,
+                    onInstallDownloaded = onInstallApk,
+                    onDismiss = onCloseSettings
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun EmptyStudioHome(onPickPhotos: () -> Unit) {
+private fun EmptyStudioHome(
+    onPickPhotos: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Minimal top header
-        Row(
+        // Minimal top header with Settings icon on top-right
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+                .padding(top = 12.dp)
         ) {
             Text(
                 text = "RETREVNI",
                 color = StudioColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 4.sp
+                letterSpacing = 4.sp,
+                modifier = Modifier.align(Alignment.Center)
             )
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.align(Alignment.CenterEnd)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Settings and updates",
+                    tint = StudioColors.TextSecondary
+                )
+            }
         }
 
         // Center studio drop card
@@ -250,6 +287,7 @@ private fun SinglePhotoStudio(
     isBannerError: Boolean,
     onPickMore: () -> Unit,
     onClear: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleInvert: () -> Unit,
     onSave: () -> Unit,
     onDismissBanner: () -> Unit,
@@ -308,6 +346,13 @@ private fun SinglePhotoStudio(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = "Clear",
+                    tint = StudioColors.TextSecondary
+                )
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Settings and updates",
                     tint = StudioColors.TextSecondary
                 )
             }
@@ -423,6 +468,7 @@ private fun BatchPhotoStudio(
     uiState: StudioUiState,
     onPickMore: () -> Unit,
     onClear: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleSingle: (Long) -> Unit,
     onToggleInvertAll: () -> Unit,
     onSaveAll: () -> Unit,
@@ -469,6 +515,13 @@ private fun BatchPhotoStudio(
                 Icon(
                     imageVector = Icons.Rounded.DeleteOutline,
                     contentDescription = "Clear all",
+                    tint = StudioColors.TextSecondary
+                )
+            }
+            IconButton(onClick = onOpenSettings) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = "Settings and updates",
                     tint = StudioColors.TextSecondary
                 )
             }

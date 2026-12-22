@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.retrevni.app.ui.StudioScreen
 import com.retrevni.app.ui.StudioViewModel
 import com.retrevni.app.ui.theme.RetrevniTheme
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,6 +58,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Handles "Install unknown apps" permission return flow on Android 8+.
+                var pendingInstallApk by remember { mutableStateOf<File?>(null) }
+                val installPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) {
+                    val file = pendingInstallApk
+                    pendingInstallApk = null
+                    if (file != null && file.exists() && studioViewModel.updater.canRequestPackageInstalls()) {
+                        startActivity(studioViewModel.updater.buildInstallApkIntent(file))
+                    }
+                }
+
+                fun launchApkInstaller(apkFile: File) {
+                    if (studioViewModel.updater.canRequestPackageInstalls()) {
+                        startActivity(studioViewModel.updater.buildInstallApkIntent(apkFile))
+                    } else {
+                        pendingInstallApk = apkFile
+                        installPermissionLauncher.launch(
+                            studioViewModel.updater.buildInstallPermissionSettingsIntent()
+                        )
+                    }
+                }
+
                 fun runWithSavePermission(action: () -> Unit) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         action()
@@ -76,6 +100,7 @@ class MainActivity : ComponentActivity() {
 
                 StudioScreen(
                     uiState = uiState,
+                    currentVersionName = studioViewModel.currentVersionName,
                     onPickPhotos = { photoPickerLauncher.launch(arrayOf("image/*")) },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onToggleInvertAll = { studioViewModel.toggleInvertAll() },
@@ -84,7 +109,16 @@ class MainActivity : ComponentActivity() {
                     onRemovePhoto = { id -> studioViewModel.removePhoto(id) },
                     onClearAll = { studioViewModel.clearAll() },
                     onInspectPhoto = { id -> studioViewModel.openInspect(id) },
-                    onDismissBanner = { studioViewModel.dismissBanner() }
+                    onDismissBanner = { studioViewModel.dismissBanner() },
+                    onOpenSettings = { studioViewModel.openSettings() },
+                    onCloseSettings = { studioViewModel.closeSettings() },
+                    onCheckUpdates = { studioViewModel.checkForUpdates() },
+                    onDownloadUpdate = {
+                        studioViewModel.downloadUpdate { apkFile ->
+                            launchApkInstaller(apkFile)
+                        }
+                    },
+                    onInstallApk = { apkFile -> launchApkInstaller(apkFile) }
                 )
             }
         }

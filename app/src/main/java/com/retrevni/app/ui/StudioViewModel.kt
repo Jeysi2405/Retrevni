@@ -4,9 +4,13 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.retrevni.app.BuildConfig
 import com.retrevni.app.engine.DetectedImageFormat
 import com.retrevni.app.engine.FlipSaveResult
 import com.retrevni.app.engine.LosslessFlipEngine
+import com.retrevni.app.updater.GitHubAppUpdater
+import com.retrevni.app.updater.ReleaseInfo
+import com.retrevni.app.updater.VersionComparator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -16,6 +20,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -40,12 +46,24 @@ data class BatchSaveProgress(
     val total: Int,
 )
 
+sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+    data class UpToDate(val latestVersion: String) : UpdateUiState
+    data class UpdateAvailable(val release: ReleaseInfo) : UpdateUiState
+    data class Downloading(val release: ReleaseInfo, val progress: Float) : UpdateUiState
+    data class ReadyToInstall(val release: ReleaseInfo, val apkFile: File) : UpdateUiState
+    data class Error(val message: String) : UpdateUiState
+}
+
 data class StudioUiState(
     val photos: List<PhotoItem> = emptyList(),
     val inspectedPhotoId: Long? = null,
     val batchSaveProgress: BatchSaveProgress? = null,
     val bannerMessage: String? = null,
     val isBannerError: Boolean = false,
+    val isSettingsOpen: Boolean = false,
+    val updateState: UpdateUiState = UpdateUiState.Idle,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
     val allInverted: Boolean get() = photos.isNotEmpty() && photos.all { it.isInverted }
@@ -55,7 +73,10 @@ data class StudioUiState(
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
     private val engine = LosslessFlipEngine(application.applicationContext)
+    val updater = GitHubAppUpdater(application.applicationContext)
     private val nextId = AtomicLong(1L)
+
+    val currentVersionName: String = BuildConfig.VERSION_NAME
 
     private val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
@@ -145,7 +166,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val restIds = toChange.drop(cascadeLimit).map { it.id }.toSet()
 
             cascaded.forEachIndexed { index, item ->
-                if (index > 0) delay(30L)
+                if (index > 0) delay(55L)
                 _uiState.update { state ->
                     state.copy(
                         photos = state.photos.map { current ->
@@ -196,7 +217,95 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearAll() {
         if (_uiState.value.isSavingAny) return
-        _uiState.value = StudioUiState()
+        _uiState.update { state ->
+            StudioUiState(
+                isSettingsOpen = state.isSettingsOpen,
+                updateState = state.updateState
+            )
+        }
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(isSettingsOpen = true) }
+        val current = _uiState.value.updateState
+        if (current is UpdateUiState.Idle || current is UpdateUiState.Error) {
+            checkForUpdates()
+        }
+    }
+
+    fun closeSettings() {
+        if (_uiState.value.updateState is UpdateUiState.Downloading) return
+        _uiState.update { it.copy(isSettingsOpen = false) }
+    }
+
+    fun checkForUpdates() {
+        if (_uiState.value.updateState is UpdateUiState.Checking ||
+            _uiState.value.updateState is UpdateUiState.Downloading
+        ) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateState = UpdateUiState.Checking) }
+            val result = runCatching { updater.fetchLatestRelease() }
+            result.fold(
+                onSuccess = { release ->
+                    val newer = VersionComparator.isNewer(currentVersionName, release.versionName)
+                    _uiState.update {
+                        it.copy(
+                            updateState = if (newer) {
+                                UpdateUiState.UpdateAvailable(release)
+                            } else {
+                                UpdateUiState.UpToDate(release.versionName)
+                            }
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    val friendly = if (error is UnknownHostException) {
+                        "No internet connection. Photo mirroring still works 100% offline."
+                    } else {
+                        error.message ?: "Could not check for updates."
+                    }
+                    _uiState.update { it.copy(updateState = UpdateUiState.Error(friendly)) }
+                }
+            )
+        }
+    }
+
+    fun downloadUpdate(onDownloaded: (File) -> Unit) {
+        val available = _uiState.value.updateState as? UpdateUiState.UpdateAvailable ?: return
+        val release = available.release
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateState = UpdateUiState.Downloading(release, 0f)) }
+            val result = runCatching {
+                updater.downloadApk(release) { progress ->
+                    _uiState.update { state ->
+                        if (state.updateState is UpdateUiState.Downloading) {
+                            state.copy(updateState = UpdateUiState.Downloading(release, progress))
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+            result.fold(
+                onSuccess = { apkFile ->
+                    _uiState.update {
+                        it.copy(updateState = UpdateUiState.ReadyToInstall(release, apkFile))
+                    }
+                    onDownloaded(apkFile)
+                },
+                onFailure = { error ->
+                    _uiState.update {
+                        it.copy(
+                            updateState = UpdateUiState.Error(
+                                error.message ?: "Failed to download update."
+                            )
+                        )
+                    }
+                }
+            )
+        }
     }
 
     fun openInspect(photoId: Long?) {
