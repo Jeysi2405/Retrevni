@@ -223,6 +223,9 @@ class MainActivity : ComponentActivity() {
                     onCloseAlbum = {
                         studioViewModel.closeAlbum()
                     },
+                    onMarkRestoredConsumed = {
+                        studioViewModel.markRestoredAnimationConsumed()
+                    },
                     onShareAlbumPhotos = { photos ->
                         sharePhotos(photos)
                     },

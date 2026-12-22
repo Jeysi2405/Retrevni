@@ -38,27 +38,27 @@ fun LightningProgressBar(
     val clampedTarget = progress.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = clampedTarget,
-        animationSpec = tween(durationMillis = 620, easing = LinearEasing),
+        animationSpec = tween(durationMillis = 950, easing = LinearEasing),
         label = "lightning_progress"
     )
 
     val infiniteTransition = rememberInfiniteTransition(label = "lightning_strike")
-    // Extra-slow 4.2s electric strike cycle
+    // Extra-slow 5.4s electric strike cycle
     val strikePhase by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            animation = tween(durationMillis = 5400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "lightning_strike_phase"
     )
     // Calm slow electric pulse intensity
     val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.55f,
+        initialValue = 0.52f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            animation = tween(durationMillis = 3200, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "lightning_pulse"

@@ -2,7 +2,6 @@ package com.retrevni.app.ui.components
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,7 +19,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,10 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,24 +62,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
@@ -96,6 +83,7 @@ import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.GalleryBucketBuilder
 import com.retrevni.app.ui.theme.StudioColors
+import kotlinx.coroutines.delay
 
 @Composable
 fun InAppPhotoPickerDialog(
@@ -109,7 +97,6 @@ fun InAppPhotoPickerDialog(
 ) {
     BackHandler(onBack = onDismiss)
 
-    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var activeBucket by remember { mutableStateOf(GalleryBucketBuilder.ALL_BUCKET) }
@@ -148,6 +135,13 @@ fun InAppPhotoPickerDialog(
         gridState.scrollToItem(0)
     }
 
+    val thumbSizePx = when (columnCount) {
+        2 -> 380
+        3 -> 260
+        4 -> 200
+        else -> 160
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -161,543 +155,482 @@ fun InAppPhotoPickerDialog(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            InteractiveIconButton(
-                icon = PhosphorIcons.Regular.ArrowLeft,
-                contentDescription = "Back",
-                nudgeXOnPressPx = -6f,
-                onClick = onDismiss
-            )
-
-            if (hasAnyAccess) {
-                Box(modifier = Modifier.weight(1f)) {
-                    val folderInteraction = remember { MutableInteractionSource() }
-                    val chevronRotation by animateFloatAsState(
-                        targetValue = if (albumMenuExpanded) 180f else 0f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "picker_chevron_rot"
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .springPressScale(folderInteraction, enabled = buckets.isNotEmpty(), pressedScale = 0.92f)
-                            .clip(CircleShape)
-                            .background(StudioColors.Surface)
-                            .border(1.dp, StudioColors.Border, CircleShape)
-                            .clickable(
-                                interactionSource = folderInteraction,
-                                indication = null,
-                                enabled = buckets.isNotEmpty(),
-                                onClick = { albumMenuExpanded = true }
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = "${activeBucketInfo.name} (${activeBucketInfo.count})",
-                            color = StudioColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.CaretDown,
-                            contentDescription = "Albums",
-                            tint = StudioColors.TextSecondary,
-                            modifier = Modifier
-                                .size(15.dp)
-                                .graphicsLayer {
-                                    rotationZ = chevronRotation
-                                }
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = albumMenuExpanded,
-                        onDismissRequest = { albumMenuExpanded = false },
-                        offset = DpOffset(x = 0.dp, y = 10.dp),
-                        containerColor = StudioColors.SurfaceElevated,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, StudioColors.Border),
-                        modifier = Modifier
-                            .widthIn(min = 220.dp)
-                            .heightIn(max = 380.dp)
-                            .padding(vertical = 6.dp)
-                    ) {
-                        buckets.forEach { bucket ->
-                            val isCurrent = bucket.name == activeBucket
-                            DropdownMenuItem(
-                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text(
-                                            text = bucket.name,
-                                            color = if (isCurrent) StudioColors.AccentBlueSoft else StudioColors.TextPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                        Text(
-                                            text = "${bucket.count}",
-                                            color = StudioColors.TextSecondary,
-                                            fontSize = 12.sp
-                                        )
-                                    }
-                                },
-                                trailingIcon = if (isCurrent) {
-                                    {
-                                        Icon(
-                                            imageVector = PhosphorIcons.Regular.Check,
-                                            contentDescription = null,
-                                            tint = StudioColors.AccentBlueSoft,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    activeBucket = bucket.name
-                                    albumMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-            } else {
-                Text(
-                    text = "Photos",
-                    color = StudioColors.TextPrimary,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                InteractiveIconButton(
+                    icon = PhosphorIcons.Regular.ArrowLeft,
+                    contentDescription = "Back",
+                    nudgeXOnPressPx = -6f,
+                    onClick = onDismiss
                 )
-            }
 
-            if (hasAnyAccess && !hasFullAccess) {
-                TextButton(onClick = onRequestAccess) {
-                    Text(
-                        text = "Access",
-                        color = StudioColors.AccentBlueSoft,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (selectedUris.isNotEmpty()) {
-                TextButton(onClick = { selectedUris.clear() }) {
-                    Text(
-                        text = "Clear",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            } else if (hasAnyAccess && filteredPhotos.isNotEmpty()) {
-                TextButton(
-                    onClick = {
-                        selectedUris.clear()
-                        selectedUris.addAll(filteredPhotos.map { it.uri })
-                    }
-                ) {
-                    Text(
-                        text = "Select All",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-        }
-
-        if (!hasAnyAccess) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Fill.Images,
-                        contentDescription = null,
-                        tint = StudioColors.TextPrimary,
-                        modifier = Modifier.size(44.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = "Photo Access",
-                        color = StudioColors.TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(modifier = Modifier.height(22.dp))
-                    Button(
-                        onClick = onRequestAccess,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.PrimaryButtonBg,
-                            contentColor = StudioColors.PrimaryButtonFg
-                        ),
-                        contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Allow Access", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-        } else {
-            val animatedGridScale by animateFloatAsState(
-                targetValue = livePinchFeedback,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "picker_grid_pinch_scale"
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            var pinchAccum = 1f
-                            var multiTouchActive = false
-                            do {
-                                val event = awaitPointerEvent()
-                                val pressedCount = event.changes.count { it.pressed }
-                                if (pressedCount >= 2) {
-                                    multiTouchActive = true
-                                    val zoomDelta = event.calculateZoom()
-                                    if (zoomDelta.isFinite() && zoomDelta > 0f) {
-                                        pinchAccum *= zoomDelta
-                                        livePinchFeedback = pinchAccum.coerceIn(0.92f, 1.08f)
-                                        // Zoom in -> increase columns (2 -> 3 -> 4)
-                                        if (pinchAccum >= 1.22f) {
-                                            if (columnCount < 4) {
-                                                columnCount += 1
-                                                columnChangeToken += 1
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            }
-                                            pinchAccum = 1f
-                                            livePinchFeedback = 1f
-                                        }
-                                        // Zoom out -> decrease columns (4 -> 3 -> 2)
-                                        else if (pinchAccum <= 0.80f) {
-                                            if (columnCount > 2) {
-                                                columnCount -= 1
-                                                columnChangeToken += 1
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            }
-                                            pinchAccum = 1f
-                                            livePinchFeedback = 1f
-                                        }
-                                    }
-                                    event.changes.forEach { it.consume() }
-                                } else if (multiTouchActive) {
-                                    livePinchFeedback = 1f
-                                }
-                            } while (event.changes.any { it.pressed })
-                            livePinchFeedback = 1f
-                        }
-                    }
-            ) {
-                when {
-                    isLoading && devicePhotos.isEmpty() -> {
-                        CircularProgressIndicator(
-                            color = StudioColors.TextPrimary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    }
-                    filteredPhotos.isEmpty() -> {
-                        Text(
-                            text = "No Photos",
-                            color = StudioColors.TextSecondary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    }
-                    else -> {
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Fixed(columnCount),
-                            contentPadding = PaddingValues(
-                                start = 4.dp,
-                                end = 4.dp,
-                                top = 4.dp,
-                                bottom = 96.dp
+                if (hasAnyAccess) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        val folderInteraction = remember { MutableInteractionSource() }
+                        val chevronRotation by animateFloatAsState(
+                            targetValue = if (albumMenuExpanded) 180f else 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMediumLow
                             ),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            label = "picker_chevron_rot"
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = animatedGridScale
-                                    scaleY = animatedGridScale
-                                }
+                                .springPressScale(folderInteraction, enabled = buckets.isNotEmpty(), pressedScale = 0.92f)
+                                .clip(CircleShape)
+                                .background(StudioColors.Surface)
+                                .border(1.dp, StudioColors.Border, CircleShape)
+                                .clickable(
+                                    interactionSource = folderInteraction,
+                                    indication = null,
+                                    enabled = buckets.isNotEmpty(),
+                                    onClick = { albumMenuExpanded = true }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
                         ) {
-                            items(filteredPhotos, key = { it.mediaId }) { photo ->
-                                val selectionIndex = selectedUris.indexOf(photo.uri)
-                                val isSelected = selectionIndex >= 0
-                                val tileScale by animateFloatAsState(
-                                    targetValue = if (isSelected) 0.93f else 1f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    ),
-                                    label = "picker_tile_scale"
-                                )
-                                val badgeScale by animateFloatAsState(
-                                    targetValue = if (isSelected) 1.12f else 1f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    ),
-                                    label = "picker_badge_scale"
-                                )
-                                val tileBorder by animateColorAsState(
-                                    targetValue = if (isSelected) StudioColors.AccentBlue else Color.Transparent,
-                                    animationSpec = tween(180),
-                                    label = "picker_tile_border"
-                                )
-
-                                Box(
-                                    modifier = Modifier
-                                        .animateItem()
-                                        .fillMaxWidth()
-                                        .aspectRatio(1f)
-                                        .graphicsLayer {
-                                            scaleX = tileScale
-                                            scaleY = tileScale
-                                        }
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(StudioColors.Surface)
-                                        .border(
-                                            width = if (isSelected) 2.dp else 0.dp,
-                                            color = tileBorder,
-                                            shape = RoundedCornerShape(6.dp)
-                                        )
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (isSelected) {
-                                                selectedUris.remove(photo.uri)
-                                            } else {
-                                                selectedUris.add(photo.uri)
-                                            }
-                                        }
-                                ) {
-                                    AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(photo.uri)
-                                            .size(280)
-                                            .crossfade(80)
-                                            .build(),
-                                        contentDescription = photo.displayName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(Color.Black.copy(alpha = 0.28f))
-                                        )
+                            Text(
+                                text = "${activeBucketInfo.name} (${activeBucketInfo.count})",
+                                color = StudioColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = PhosphorIcons.Regular.CaretDown,
+                                contentDescription = "Albums",
+                                tint = StudioColors.TextSecondary,
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .graphicsLayer {
+                                        rotationZ = chevronRotation
                                     }
+                            )
+                        }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(6.dp)
-                                            .size(21.dp)
-                                            .graphicsLayer {
-                                                scaleX = badgeScale
-                                                scaleY = badgeScale
-                                            }
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSelected) StudioColors.AccentBlue
-                                                else Color.Black.copy(alpha = 0.42f)
-                                            )
-                                            .border(
-                                                width = 1.25.dp,
-                                                color = if (isSelected) StudioColors.AccentBlue
-                                                else Color.White.copy(alpha = 0.65f),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSelected) {
+                        DropdownMenu(
+                            expanded = albumMenuExpanded,
+                            onDismissRequest = { albumMenuExpanded = false },
+                            offset = DpOffset(x = 0.dp, y = 10.dp),
+                            containerColor = StudioColors.SurfaceElevated,
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.dp, StudioColors.Border),
+                            modifier = Modifier
+                                .widthIn(min = 220.dp)
+                                .heightIn(max = 380.dp)
+                                .padding(vertical = 6.dp)
+                        ) {
+                            buckets.forEach { bucket ->
+                                val isCurrent = bucket.name == activeBucket
+                                DropdownMenuItem(
+                                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
                                             Text(
-                                                text = "${selectionIndex + 1}",
-                                                color = StudioColors.AccentWhite,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.Bold
+                                                text = bucket.name,
+                                                color = if (isCurrent) StudioColors.AccentBlueSoft else StudioColors.TextPrimary,
+                                                fontSize = 14.sp,
+                                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                            Text(
+                                                text = "${bucket.count}",
+                                                color = StudioColors.TextSecondary,
+                                                fontSize = 12.sp
                                             )
                                         }
+                                    },
+                                    trailingIcon = if (isCurrent) {
+                                        {
+                                            Icon(
+                                                imageVector = PhosphorIcons.Regular.Check,
+                                                contentDescription = null,
+                                                tint = StudioColors.AccentBlueSoft,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        activeBucket = bucket.name
+                                        albumMenuExpanded = false
                                     }
-                                }
+                                )
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text = "Photos",
+                        color = StudioColors.TextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showColumnBadge,
-                    enter = fadeIn(tween(150)) + scaleIn(
-                        initialScale = 0.85f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        )
-                    ),
-                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.90f),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(StudioColors.SurfaceElevated.copy(alpha = 0.94f))
-                            .border(1.dp, StudioColors.Border, CircleShape)
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                    ) {
+                if (hasAnyAccess && !hasFullAccess) {
+                    TextButton(onClick = onRequestAccess) {
                         Text(
-                            text = "$columnCount Columns",
-                            color = StudioColors.TextPrimary,
+                            text = "Access",
+                            color = StudioColors.AccentBlueSoft,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
 
-                // Floating bottom navigation pill: Cancel & Select with icons and labels below
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp)
-                        .shadow(elevation = 14.dp, shape = CircleShape)
-                        .clip(CircleShape)
-                        .background(StudioColors.SurfaceElevated.copy(alpha = 0.96f))
-                        .border(1.dp, StudioColors.Border, CircleShape)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FloatingNavActionItem(
-                        icon = PhosphorIcons.Regular.X,
-                        label = "Cancel",
-                        enabled = true,
-                        tint = StudioColors.TextPrimary,
-                        onClick = onDismiss
-                    )
+                if (hasAnyAccess && filteredPhotos.isNotEmpty() && selectedUris.size < filteredPhotos.size) {
+                    TextButton(
+                        onClick = {
+                            selectedUris.clear()
+                            selectedUris.addAll(filteredPhotos.map { it.uri })
+                        }
+                    ) {
+                        Text(
+                            text = "Select All",
+                            color = StudioColors.TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
 
+            if (!hasAnyAccess) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = PhosphorIcons.Fill.Images,
+                            contentDescription = null,
+                            tint = StudioColors.TextPrimary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = "Photo Access",
+                            color = StudioColors.TextPrimary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(22.dp))
+                        Button(
+                            onClick = onRequestAccess,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StudioColors.PrimaryButtonBg,
+                                contentColor = StudioColors.PrimaryButtonFg
+                            ),
+                            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Allow Access", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            } else {
+                val animatedGridScale by animateFloatAsState(
+                    targetValue = livePinchFeedback,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessLow
+                    ),
+                    label = "picker_grid_pinch_scale"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var pinchAccum = 1f
+                                var multiTouchActive = false
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val pressedCount = event.changes.count { it.pressed }
+                                    if (pressedCount >= 2) {
+                                        multiTouchActive = true
+                                        val zoomDelta = event.calculateZoom()
+                                        if (zoomDelta.isFinite() && zoomDelta > 0f) {
+                                            pinchAccum *= zoomDelta
+                                            livePinchFeedback = (1f + (pinchAccum - 1f) * 0.25f).coerceIn(0.95f, 1.05f)
+                                            // Zoom in -> increase columns smoothly up to 5
+                                            if (pinchAccum >= 1.18f) {
+                                                if (columnCount < 5) {
+                                                    columnCount += 1
+                                                    columnChangeToken += 1
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                                pinchAccum = 1f
+                                                livePinchFeedback = 1f
+                                            }
+                                            // Zoom out -> decrease columns smoothly down to 2
+                                            else if (pinchAccum <= 0.84f) {
+                                                if (columnCount > 2) {
+                                                    columnCount -= 1
+                                                    columnChangeToken += 1
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                                pinchAccum = 1f
+                                                livePinchFeedback = 1f
+                                            }
+                                        }
+                                        event.changes.forEach { it.consume() }
+                                    } else if (multiTouchActive) {
+                                        livePinchFeedback = 1f
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                livePinchFeedback = 1f
+                            }
+                        }
+                ) {
+                    when {
+                        isLoading && devicePhotos.isEmpty() -> {
+                            CircularProgressIndicator(
+                                color = StudioColors.TextPrimary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
+                        filteredPhotos.isEmpty() -> {
+                            Text(
+                                text = "No Photos",
+                                color = StudioColors.TextSecondary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        }
+                        else -> {
+                            LazyVerticalGrid(
+                                state = gridState,
+                                columns = GridCells.Fixed(columnCount),
+                                contentPadding = PaddingValues(
+                                    start = 4.dp,
+                                    end = 4.dp,
+                                    top = 4.dp,
+                                    bottom = 98.dp
+                                ),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = animatedGridScale
+                                        scaleY = animatedGridScale
+                                    }
+                            ) {
+                                items(filteredPhotos, key = { it.mediaId }) { photo ->
+                                    val selectionIndex = selectedUris.indexOf(photo.uri)
+                                    val isSelected = selectionIndex >= 0
+                                    val tileScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 0.93f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "picker_tile_scale"
+                                    )
+                                    val badgeScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.12f else 1f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                            stiffness = Spring.StiffnessMedium
+                                        ),
+                                        label = "picker_badge_scale"
+                                    )
+                                    val tileBorder by animateColorAsState(
+                                        targetValue = if (isSelected) StudioColors.AccentBlue else Color.Transparent,
+                                        animationSpec = tween(180),
+                                        label = "picker_tile_border"
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .animateItem(
+                                                placementSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessLow
+                                                )
+                                            )
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .graphicsLayer {
+                                                scaleX = tileScale
+                                                scaleY = tileScale
+                                            }
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(StudioColors.Surface)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 0.dp,
+                                                color = tileBorder,
+                                                shape = RoundedCornerShape(6.dp)
+                                            )
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (isSelected) {
+                                                    selectedUris.remove(photo.uri)
+                                                } else {
+                                                    selectedUris.add(photo.uri)
+                                                }
+                                            }
+                                    ) {
+                                        SkeletonPhotoThumbnail(
+                                            data = photo.uri,
+                                            contentDescription = photo.displayName,
+                                            thumbnailSizePx = thumbSizePx,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+
+                                        if (isSelected) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.28f))
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(if (columnCount >= 5) 4.dp else 6.dp)
+                                                .size(if (columnCount >= 5) 18.dp else 21.dp)
+                                                .graphicsLayer {
+                                                    scaleX = badgeScale
+                                                    scaleY = badgeScale
+                                                }
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) StudioColors.AccentBlue
+                                                    else Color.Black.copy(alpha = 0.42f)
+                                                )
+                                                .border(
+                                                    width = 1.25.dp,
+                                                    color = if (isSelected) StudioColors.AccentBlue
+                                                    else Color.White.copy(alpha = 0.65f),
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Text(
+                                                    text = "${selectionIndex + 1}",
+                                                    color = StudioColors.AccentWhite,
+                                                    fontSize = if (columnCount >= 5) 9.sp else 10.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showColumnBadge,
+                        enter = fadeIn(tween(180)) + scaleIn(
+                            initialScale = 0.86f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ),
+                        exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.90f),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(StudioColors.SurfaceElevated.copy(alpha = 0.92f))
+                                .border(1.dp, StudioColors.Border, CircleShape)
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "$columnCount Columns",
+                                color = StudioColors.TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // Frosted glass floating nav bar: Red Cancel (unselect) & Regular Check Select
                     val hasSelection = selectedUris.isNotEmpty()
+                    val cancelTint by animateColorAsState(
+                        targetValue = if (hasSelection) {
+                            StudioColors.Danger
+                        } else {
+                            StudioColors.Danger.copy(alpha = 0.42f)
+                        },
+                        animationSpec = tween(200),
+                        label = "picker_cancel_nav_tint"
+                    )
                     val selectTint by animateColorAsState(
                         targetValue = if (hasSelection) {
                             StudioColors.AccentBlueSoft
                         } else {
                             StudioColors.TextSecondary.copy(alpha = 0.45f)
                         },
-                        animationSpec = tween(180),
+                        animationSpec = tween(200),
                         label = "picker_select_nav_tint"
                     )
-                    FloatingNavActionItem(
-                        icon = PhosphorIcons.Regular.Check,
-                        label = if (hasSelection) "Select (${selectedUris.size})" else "Select",
-                        enabled = hasSelection,
-                        tint = selectTint,
-                        highlighted = hasSelection,
-                        onClick = { onConfirmSelection(selectedUris.toList()) }
-                    )
+
+                    FrostedFloatingNavBar(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                    ) {
+                        FrostedNavActionItem(
+                            icon = PhosphorIcons.Regular.X,
+                            label = "Cancel",
+                            enabled = hasSelection,
+                            tint = cancelTint,
+                            minWidth = 92.dp,
+                            highlighted = hasSelection,
+                            highlightColor = StudioColors.Danger,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedUris.clear()
+                            }
+                        )
+                        FrostedNavActionItem(
+                            icon = PhosphorIcons.Regular.Check,
+                            label = if (hasSelection) "Select (${selectedUris.size})" else "Select",
+                            enabled = hasSelection,
+                            tint = selectTint,
+                            minWidth = 98.dp,
+                            highlighted = hasSelection,
+                            highlightColor = StudioColors.AccentBlue,
+                            onClick = { onConfirmSelection(selectedUris.toList()) }
+                        )
+                    }
                 }
             }
         }
-    }
-    }
-}
-
-@Composable
-private fun FloatingNavActionItem(
-    icon: ImageVector,
-    label: String,
-    enabled: Boolean,
-    tint: Color,
-    highlighted: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val iconScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.20f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "floating_nav_icon_scale"
-    )
-    val itemBg by animateColorAsState(
-        targetValue = if (highlighted) StudioColors.AccentBlue.copy(alpha = 0.14f) else Color.Transparent,
-        animationSpec = tween(180),
-        label = "floating_nav_bg"
-    )
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = Modifier
-            .widthIn(min = 92.dp)
-            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.90f)
-            .clip(CircleShape)
-            .background(itemBg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick
-            )
-            .padding(horizontal = 18.dp, vertical = 8.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier
-                .size(21.dp)
-                .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
-                }
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            color = tint,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
     }
 }

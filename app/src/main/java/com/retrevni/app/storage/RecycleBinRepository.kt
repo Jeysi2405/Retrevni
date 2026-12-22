@@ -24,6 +24,11 @@ data class TrashedPhoto(
     val uri: Uri get() = Uri.fromFile(file)
 }
 
+data class RestoredPhotoRef(
+    val uri: Uri,
+    val displayName: String,
+)
+
 object RecycleBinRetention {
     const val RETENTION_DAYS = 30
     const val RETENTION_MILLIS = RETENTION_DAYS * 24L * 60L * 60L * 1000L
@@ -122,16 +127,16 @@ class RecycleBinRepository(private val context: Context) {
     /**
      * Restores trashed photos back into Pictures/Retrevni/ losslessly and removes them from bin.
      */
-    suspend fun restoreFromBin(ids: Set<String>, outputTreeUri: Uri? = null): Int = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext 0
+    suspend fun restoreFromBin(ids: Set<String>, outputTreeUri: Uri? = null): List<RestoredPhotoRef> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext emptyList()
         val current = readManifest()
         val remaining = ArrayList<TrashedPhoto>(current.size)
-        var restoredCount = 0
+        val restored = ArrayList<RestoredPhotoRef>()
 
         for (item in current) {
             if (item.id in ids) {
                 if (item.file.exists()) {
-                    GallerySaver.saveImage(
+                    val savedUri = GallerySaver.saveImage(
                         context = context,
                         displayName = item.displayName,
                         mimeType = item.mimeType,
@@ -140,7 +145,7 @@ class RecycleBinRepository(private val context: Context) {
                         item.file.inputStream().use { input -> input.copyTo(out) }
                     }
                     item.file.delete()
-                    restoredCount++
+                    restored.add(RestoredPhotoRef(uri = savedUri, displayName = item.displayName))
                 }
             } else {
                 remaining.add(item)
@@ -148,7 +153,7 @@ class RecycleBinRepository(private val context: Context) {
         }
 
         writeManifest(remaining)
-        restoredCount
+        restored
     }
 
     /**

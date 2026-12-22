@@ -37,8 +37,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 data class PhotoItem(
     val id: Long,
@@ -93,6 +95,8 @@ data class StudioUiState(
     val trashedPhotos: List<TrashedPhoto> = emptyList(),
     val isLoadingAlbum: Boolean = false,
     val albumBanner: String? = null,
+    val recentlyRestoredUris: Set<String> = emptySet(),
+    val recentlyRestoredNames: Set<String> = emptySet(),
     val confettiToken: Long = 0L,
     val preferences: UserPreferences = UserPreferences(),
 ) {
@@ -565,11 +569,26 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (ids.isEmpty()) return
         val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
         viewModelScope.launch {
-            val restored = runCatching { recycleBinRepo.restoreFromBin(ids, treeUri) }.getOrDefault(0)
-            refreshAlbumPhotos()
-            if (restored > 0) {
-                _uiState.update { it.copy(albumBanner = "Restored ($restored)") }
+            val restored = runCatching { recycleBinRepo.restoreFromBin(ids, treeUri) }.getOrDefault(emptyList())
+            val restoredUris = restored.map { it.uri.toString() }.toSet()
+            val restoredNames = restored.map { it.displayName }.toSet()
+            _uiState.update {
+                it.copy(
+                    albumBanner = null,
+                    recentlyRestoredUris = it.recentlyRestoredUris + restoredUris,
+                    recentlyRestoredNames = it.recentlyRestoredNames + restoredNames
+                )
             }
+            refreshAlbumPhotos()
+        }
+    }
+
+    fun markRestoredAnimationConsumed() {
+        _uiState.update {
+            it.copy(
+                recentlyRestoredUris = emptySet(),
+                recentlyRestoredNames = emptySet()
+            )
         }
     }
 
@@ -664,19 +683,50 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
         viewModelScope.launch {
             _uiState.update { it.copy(updateState = UpdateUiState.Downloading(release, 0f)) }
-            val result = runCatching {
-                updater.downloadApk(release) { progress ->
+
+            val minVisualDurationMs = 4600L
+            val startMs = System.currentTimeMillis()
+            val realProgress = AtomicReference(0f)
+            val downloadFinished = AtomicBoolean(false)
+
+            val downloadJob = async {
+                runCatching {
+                    updater.downloadApk(release) { progress ->
+                        realProgress.set(progress.coerceIn(0f, 1f))
+                    }
+                }.also {
+                    downloadFinished.set(true)
+                }
+            }
+
+            // Pace the visual progress slowly even when the actual download finishes quickly
+            var displayedProgress = 0f
+            while (true) {
+                val elapsed = System.currentTimeMillis() - startMs
+                val timeCap = (elapsed.toFloat() / minVisualDurationMs.toFloat()).coerceIn(0f, 1f)
+                val finished = downloadFinished.get()
+                val target = if (finished) timeCap else minOf(realProgress.get(), timeCap)
+                if (target > displayedProgress) {
+                    displayedProgress = target
                     _uiState.update { state ->
                         if (state.updateState is UpdateUiState.Downloading) {
-                            state.copy(updateState = UpdateUiState.Downloading(release, progress))
+                            state.copy(updateState = UpdateUiState.Downloading(release, displayedProgress))
                         } else {
                             state
                         }
                     }
                 }
+                if (finished && elapsed >= minVisualDurationMs) break
+                delay(40L)
             }
+
+            val result = downloadJob.await()
             result.fold(
                 onSuccess = { apkFile ->
+                    _uiState.update {
+                        it.copy(updateState = UpdateUiState.Downloading(release, 1f))
+                    }
+                    delay(280L)
                     _uiState.update {
                         it.copy(updateState = UpdateUiState.ReadyToInstall(release, apkFile))
                     }

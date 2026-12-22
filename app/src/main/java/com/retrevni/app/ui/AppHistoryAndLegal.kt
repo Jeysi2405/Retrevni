@@ -25,6 +25,20 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.3.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Frosted glass floating navigation bars across Photo Picker, Albums, and Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Select All button in the Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Dust dissolve animation when deleting photos in Albums and materialize-back animation when restored from Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Slow skeleton shimmer animation loading only photos visible on screen"),
+                ChangeEntry(ChangeKind.CHANGED, "Made the red Cancel button in Select Photos unselect selected photos"),
+                ChangeEntry(ChangeKind.CHANGED, "Expanded pinch-to-zoom grid columns from 2 up to 5 with smoother column transitions"),
+                ChangeEntry(ChangeKind.CHANGED, "Slowed down the update download animation so it stays smooth even on fast connections"),
+                ChangeEntry(ChangeKind.CHANGED, "Moved Albums and Recycle Bin actions into frosted floating bars that appear only when photos are selected"),
+                ChangeEntry(ChangeKind.REMOVED, "Restored notification banner in Albums"),
+            )
+        ),
+        VersionChangelog(
             version = "2.2.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Mini-dot grid background on Dark Mode matching Light Mode"),
