@@ -77,7 +77,7 @@ fun SettingsUpdateDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RetrevniLogo(size = 34.dp, withTileFrame = true)
+                RetrevniLogo(size = 34.dp, withTileFrame = false)
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

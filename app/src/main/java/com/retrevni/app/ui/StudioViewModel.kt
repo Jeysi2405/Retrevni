@@ -69,6 +69,10 @@ data class StudioUiState(
     val isPhotoPickerOpen: Boolean = false,
     val devicePhotos: List<DevicePhoto> = emptyList(),
     val isLoadingDevicePhotos: Boolean = false,
+    val isAlbumOpen: Boolean = false,
+    val albumPhotos: List<DevicePhoto> = emptyList(),
+    val isLoadingAlbum: Boolean = false,
+    val saveCelebrationToken: Long = 0L,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
     val allInverted: Boolean get() = photos.isNotEmpty() && photos.all { it.isInverted }
@@ -229,8 +233,34 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 updateState = state.updateState,
                 isPhotoPickerOpen = state.isPhotoPickerOpen,
                 devicePhotos = state.devicePhotos,
-                isLoadingDevicePhotos = state.isLoadingDevicePhotos
+                isLoadingDevicePhotos = state.isLoadingDevicePhotos,
+                isAlbumOpen = state.isAlbumOpen,
+                albumPhotos = state.albumPhotos,
+                isLoadingAlbum = state.isLoadingAlbum,
+                saveCelebrationToken = state.saveCelebrationToken
             )
+        }
+    }
+
+    fun openAlbum() {
+        _uiState.update { it.copy(isAlbumOpen = true) }
+        refreshAlbumPhotos()
+    }
+
+    fun closeAlbum() {
+        _uiState.update { it.copy(isAlbumOpen = false) }
+    }
+
+    fun refreshAlbumPhotos() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAlbum = true) }
+            val loaded = runCatching { galleryRepo.loadRetrevniAlbumPhotos() }.getOrDefault(emptyList())
+            _uiState.update {
+                it.copy(
+                    albumPhotos = loaded,
+                    isLoadingAlbum = false
+                )
+            }
         }
     }
 
@@ -364,7 +394,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             bannerMessage = "Saved · ${saved.formatLabel} · ${saved.elapsedMs}ms",
-                            isBannerError = false
+                            isBannerError = false,
+                            saveCelebrationToken = it.saveCelebrationToken + 1L
                         )
                     }
                 },
@@ -435,7 +466,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     batchSaveProgress = null,
                     bannerMessage = message,
-                    isBannerError = failCount > 0 && okCount == 0
+                    isBannerError = failCount > 0 && okCount == 0,
+                    saveCelebrationToken = if (okCount > 0) it.saveCelebrationToken + 1L else it.saveCelebrationToken
                 )
             }
         }

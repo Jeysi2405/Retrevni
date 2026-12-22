@@ -44,7 +44,23 @@ class GalleryMediaRepository(private val context: Context) {
     /**
      * Loads all local device photos from MediaStore sorted newest-first.
      */
-    suspend fun loadDevicePhotos(): List<DevicePhoto> = withContext(Dispatchers.IO) {
+    suspend fun loadDevicePhotos(): List<DevicePhoto> = queryPhotos(
+        selection = null,
+        selectionArgs = null
+    )
+
+    /**
+     * Loads only photos inverted and saved by Retrevni in Pictures/Retrevni/.
+     */
+    suspend fun loadRetrevniAlbumPhotos(): List<DevicePhoto> = queryPhotos(
+        selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?",
+        selectionArgs = arrayOf(GallerySaver.ALBUM_NAME)
+    )
+
+    private suspend fun queryPhotos(
+        selection: String?,
+        selectionArgs: Array<String>?,
+    ): List<DevicePhoto> = withContext(Dispatchers.IO) {
         val photos = ArrayList<DevicePhoto>(256)
         val projection = arrayOf(
             MediaStore.Images.Media._ID,
@@ -59,8 +75,8 @@ class GalleryMediaRepository(private val context: Context) {
         context.contentResolver.query(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             projection,
-            null,
-            null,
+            selection,
+            selectionArgs,
             sortOrder
         )?.use { cursor ->
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)

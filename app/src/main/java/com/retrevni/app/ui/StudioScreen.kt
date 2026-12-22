@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.PhotoAlbum
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,8 +68,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.retrevni.app.ui.components.AnimatedSaveButton
+import com.retrevni.app.ui.components.CenterSaveCheckOverlay
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
+import com.retrevni.app.ui.components.RetrevniAlbumOverlay
 import com.retrevni.app.ui.components.RetrevniLogo
 import com.retrevni.app.ui.components.SettingsUpdateDialog
 import com.retrevni.app.ui.theme.StudioColors
@@ -85,6 +88,9 @@ fun StudioScreen(
     onRefreshDevicePhotos: () -> Unit,
     onConfirmPickedPhotos: (List<Uri>) -> Unit,
     onClosePhotoPicker: () -> Unit,
+    onOpenAlbum: () -> Unit,
+    onCloseAlbum: () -> Unit,
+    onRefreshAlbum: () -> Unit,
     onToggleInvert: (Long) -> Unit,
     onToggleInvertAll: () -> Unit,
     onSaveSingle: (Long) -> Unit,
@@ -110,6 +116,7 @@ fun StudioScreen(
                 uiState.photos.isEmpty() -> {
                     EmptyStudioHome(
                         onPickPhotos = onPickPhotos,
+                        onOpenAlbum = onOpenAlbum,
                         onOpenSettings = onOpenSettings
                     )
                 }
@@ -121,6 +128,7 @@ fun StudioScreen(
                         isBannerError = uiState.isBannerError,
                         onPickMore = onPickPhotos,
                         onClear = onClearAll,
+                        onOpenAlbum = onOpenAlbum,
                         onOpenSettings = onOpenSettings,
                         onToggleInvert = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -135,6 +143,7 @@ fun StudioScreen(
                         uiState = uiState,
                         onPickMore = onPickPhotos,
                         onClear = onClearAll,
+                        onOpenAlbum = onOpenAlbum,
                         onOpenSettings = onOpenSettings,
                         onToggleSingle = { id ->
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -185,6 +194,22 @@ fun StudioScreen(
                 )
             }
 
+            AnimatedVisibility(
+                visible = uiState.isAlbumOpen,
+                enter = slideInVertically { it / 6 } + fadeIn(),
+                exit = slideOutVertically { it / 6 } + fadeOut()
+            ) {
+                RetrevniAlbumOverlay(
+                    albumPhotos = uiState.albumPhotos,
+                    isLoading = uiState.isLoadingAlbum,
+                    onRefresh = onRefreshAlbum,
+                    onDismiss = onCloseAlbum
+                )
+            }
+
+            // Middle-screen animated checkmark celebration on save
+            CenterSaveCheckOverlay(triggerToken = uiState.saveCelebrationToken)
+
             if (uiState.isSettingsOpen) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
@@ -202,6 +227,7 @@ fun StudioScreen(
 @Composable
 private fun EmptyStudioHome(
     onPickPhotos: () -> Unit,
+    onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Column(
@@ -213,12 +239,22 @@ private fun EmptyStudioHome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Minimal top header with Settings icon on top-right
+        // Minimal top header: Album icon top-left, brand center, Settings top-right
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp)
         ) {
+            IconButton(
+                onClick = onOpenAlbum,
+                modifier = Modifier.align(Alignment.CenterStart)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoAlbum,
+                    contentDescription = "Inverted Album",
+                    tint = StudioColors.TextSecondary
+                )
+            }
             Text(
                 text = "RETREVNI",
                 color = StudioColors.TextSecondary,
@@ -233,36 +269,32 @@ private fun EmptyStudioHome(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Settings,
-                    contentDescription = "Settings and updates",
+                    contentDescription = "Settings",
                     tint = StudioColors.TextSecondary
                 )
             }
         }
 
-        // Center studio card — labels only
+        // Center studio area — clean on pure dark background (no card, no logo outline)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(StudioColors.Surface)
-                .border(1.dp, StudioColors.Border, RoundedCornerShape(28.dp))
-                .clickable(onClick = onPickPhotos)
-                .padding(vertical = 52.dp, horizontal = 24.dp),
+                .padding(horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            RetrevniLogo(size = 84.dp, withTileFrame = true)
+            RetrevniLogo(size = 84.dp, withTileFrame = false)
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
             Text(
                 text = "Retrevni",
                 color = StudioColors.TextPrimary,
-                fontSize = 24.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.4).sp
             )
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(32.dp))
 
             Button(
                 onClick = onPickPhotos,
@@ -299,6 +331,7 @@ private fun SinglePhotoStudio(
     isBannerError: Boolean,
     onPickMore: () -> Unit,
     onClear: () -> Unit,
+    onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleInvert: () -> Unit,
     onSave: () -> Unit,
@@ -310,16 +343,22 @@ private fun SinglePhotoStudio(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top Studio Bar
+        // Top Studio Bar (Album icon top-left)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RetrevniLogo(size = 34.dp, withTileFrame = true)
+            IconButton(onClick = onOpenAlbum) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoAlbum,
+                    contentDescription = "Inverted Album",
+                    tint = StudioColors.TextPrimary
+                )
+            }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -448,6 +487,7 @@ private fun BatchPhotoStudio(
     uiState: StudioUiState,
     onPickMore: () -> Unit,
     onClear: () -> Unit,
+    onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
     onToggleSingle: (Long) -> Unit,
     onToggleInvertAll: () -> Unit,
@@ -462,15 +502,21 @@ private fun BatchPhotoStudio(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top Batch Bar
+        // Top Batch Bar (Album icon top-left)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RetrevniLogo(size = 34.dp, withTileFrame = true)
-            Spacer(modifier = Modifier.width(12.dp))
+            IconButton(onClick = onOpenAlbum) {
+                Icon(
+                    imageVector = Icons.Rounded.PhotoAlbum,
+                    contentDescription = "Inverted Album",
+                    tint = StudioColors.TextPrimary
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${uiState.photos.size} Photos",

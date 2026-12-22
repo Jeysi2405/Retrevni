@@ -166,6 +166,15 @@ class MainActivity : ComponentActivity() {
                     onClosePhotoPicker = {
                         studioViewModel.closePhotoPicker()
                     },
+                    onOpenAlbum = {
+                        studioViewModel.openAlbum()
+                    },
+                    onCloseAlbum = {
+                        studioViewModel.closeAlbum()
+                    },
+                    onRefreshAlbum = {
+                        studioViewModel.refreshAlbumPhotos()
+                    },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onToggleInvertAll = { studioViewModel.toggleInvertAll() },
                     onSaveSingle = { id -> runWithSavePermission { studioViewModel.saveSingle(id) } },

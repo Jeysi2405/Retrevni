@@ -16,27 +16,29 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -70,9 +73,8 @@ import com.retrevni.app.ui.theme.StudioColors
 
 /**
  * Dedicated full-screen in-app local photo selector backed by MediaStore.
- * Rendered directly inside the Activity edge-to-edge Surface (not a Dialog window)
- * so status bar and navigation bar insets are always exact and the bottom action bar
- * is never clipped.
+ * Features a dropdown album selector in the top bar, unlimited multi-select,
+ * and a bottom action bar cleanly pinned above the system navigation bar.
  */
 @Composable
 fun InAppPhotoPickerDialog(
@@ -91,10 +93,15 @@ fun InAppPhotoPickerDialog(
     val haptic = LocalHapticFeedback.current
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var activeBucket by remember { mutableStateOf(GalleryBucketBuilder.ALL_BUCKET) }
+    var albumMenuExpanded by remember { mutableStateOf(false) }
     val gridState = rememberLazyGridState()
 
     val buckets = remember(devicePhotos) {
         GalleryBucketBuilder.buildBuckets(devicePhotos.map { it.bucketName })
+    }
+
+    val activeBucketInfo = remember(buckets, activeBucket) {
+        buckets.firstOrNull { it.name == activeBucket } ?: buckets.first()
     }
 
     val filteredPhotos = remember(devicePhotos, activeBucket) {
@@ -116,11 +123,11 @@ fun InAppPhotoPickerDialog(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top bar — labels only
+        // Top bar — Close + Album Dropdown Selector + Clear/Select All + Refresh
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onDismiss) {
@@ -131,18 +138,98 @@ fun InAppPhotoPickerDialog(
                 )
             }
 
-            Text(
-                text = "Photos",
-                color = StudioColors.TextPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
+            if (hasAnyAccess) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(StudioColors.Surface)
+                            .border(1.dp, StudioColors.Border, RoundedCornerShape(12.dp))
+                            .clickable(enabled = buckets.isNotEmpty()) { albumMenuExpanded = true }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "${activeBucketInfo.name} (${activeBucketInfo.count})",
+                            color = StudioColors.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Albums",
+                            tint = StudioColors.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = albumMenuExpanded,
+                        onDismissRequest = { albumMenuExpanded = false },
+                        containerColor = StudioColors.SurfaceElevated,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        modifier = Modifier.heightIn(max = 360.dp)
+                    ) {
+                        buckets.forEach { bucket ->
+                            val isCurrent = bucket.name == activeBucket
+                            DropdownMenuItem(
+                                text = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = bucket.name,
+                                            color = if (isCurrent) StudioColors.AccentMint else StudioColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                        Text(
+                                            text = "${bucket.count}",
+                                            color = StudioColors.TextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                },
+                                trailingIcon = if (isCurrent) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = StudioColors.AccentMint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    activeBucket = bucket.name
+                                    albumMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "Photos",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             if (hasAnyAccess && !hasFullAccess) {
                 TextButton(onClick = onRequestAccess) {
                     Text(
-                        text = "Manage Access",
+                        text = "Access",
                         color = StudioColors.AccentMint,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -188,7 +275,6 @@ fun InAppPhotoPickerDialog(
         }
 
         if (!hasAnyAccess) {
-            // Permission prompt — labels only
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -234,40 +320,6 @@ fun InAppPhotoPickerDialog(
                 }
             }
         } else {
-            // Album Filter Row
-            if (buckets.size > 1) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(buckets, key = { it.name }) { bucket ->
-                        val selected = bucket.name == activeBucket
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) StudioColors.AccentWhite else StudioColors.Surface
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) StudioColors.AccentWhite else StudioColors.Border,
-                                    shape = CircleShape
-                                )
-                                .clickable { activeBucket = bucket.name }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                text = "${bucket.name} (${bucket.count})",
-                                color = if (selected) StudioColors.Background else StudioColors.TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-
             // Photo Grid
             Box(
                 modifier = Modifier
@@ -298,7 +350,7 @@ fun InAppPhotoPickerDialog(
                             contentPadding = PaddingValues(
                                 start = 4.dp,
                                 end = 4.dp,
-                                top = 6.dp,
+                                top = 4.dp,
                                 bottom = 12.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(3.dp),

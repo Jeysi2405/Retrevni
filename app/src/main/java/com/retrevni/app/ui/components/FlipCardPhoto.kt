@@ -1,9 +1,10 @@
 package com.retrevni.app.ui.components
 
+import android.graphics.RuntimeShader
 import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -19,41 +20,100 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlin.math.PI
-import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 
-private val GeminiEase = CubicBezierEasing(0.32f, 0.0f, 0.22f, 1.0f)
-
-private val GeminiBlue = Color(0xFF4285F4)
-private val GeminiViolet = Color(0xFF8B5CF6)
-private val GeminiMagenta = Color(0xFFD946EF)
-private val GeminiCyan = Color(0xFF38E8C6)
-private val GeminiIndigo = Color(0xFF312E81)
+private const val INVERT_DURATION_MS = 3000
 
 /**
- * Gemini-style luminous image generation reveal for horizontal photo inversion.
+ * Skia AGSL fragment shader reproducing the diagonal halftone dot-matrix light wave
+ * with subtle optical RGB chromatic fringing (API 33+).
+ */
+private const val HALFTONE_MATRIX_AGSL = """
+uniform float2 iResolution;
+uniform float iProgress;
+uniform float iAlpha;
+uniform float iSpacing;
+
+float dotMask(float2 pos, float dotRadius) {
+    float2 cell = fract(pos) - 0.5;
+    float d = length(cell);
+    return 1.0 - smoothstep(dotRadius - 0.12, dotRadius + 0.08, d);
+}
+
+half4 main(float2 fragCoord) {
+    float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
+
+    // Rotate 45 degrees for diagonal dot-matrix lattice
+    float c = 0.70710678;
+    float s = 0.70710678;
+    float2 rotCoord = float2(
+        fragCoord.x * c - fragCoord.y * s,
+        fragCoord.x * s + fragCoord.y * c
+    );
+    float2 grid = rotCoord / max(iSpacing, 4.0);
+
+    // Sweeping broad diagonal silver-white light bands across the frame
+    float diag = uv.x * 0.72 + uv.y * 0.68;
+    float waveCenter1 = -0.35 + iProgress * 1.75;
+    float waveCenter2 = 1.35 - iProgress * 1.55;
+    float band1 = exp(-pow((diag - waveCenter1) * 2.35, 2.0));
+    float band2 = exp(-pow((diag - waveCenter2) * 2.8, 2.0)) * 0.55;
+
+    // Subtle organic top-right / bottom-left diagonal sheen matching Gemini matrix feel
+    float baseWave = 0.24 + 0.76 * clamp(band1 + band2, 0.0, 1.0);
+
+    // Gentle dark edge vignette so corners remain deep matte charcoal
+    float2 centered = (uv - 0.5) * 1.85;
+    float vignette = clamp(1.0 - dot(centered, centered) * 0.42, 0.08, 1.0);
+    float light = clamp(baseWave * vignette, 0.0, 1.0);
+
+    // Subtle RGB chromatic dispersion along the dot-matrix lattice
+    float radius = mix(0.24, 0.42, light);
+    float dispersion = 0.068 * (0.45 + 0.55 * light);
+    float dotR = dotMask(grid + float2(dispersion, -dispersion * 0.5), radius);
+    float dotG = dotMask(grid, radius);
+    float dotB = dotMask(grid + float2(-dispersion, dispersion * 0.6), radius);
+
+    // Deep dark charcoal backing with luminous silver-white + subtle iridescent prism tint
+    float3 darkBase = float3(0.035, 0.035, 0.042);
+    float3 dotColor = float3(dotR, dotG, dotB);
+
+    // Subtle chromatic shimmer tint on highlights
+    float3 prismTint = float3(
+        0.95 + 0.12 * sin(diag * 6.0 + iProgress * 8.0),
+        0.96 + 0.08 * sin(diag * 6.0 + iProgress * 8.0 + 2.1),
+        1.00 + 0.12 * sin(diag * 6.0 + iProgress * 8.0 + 4.2)
+    );
+
+    float3 litDots = dotColor * prismTint * (0.14 + 0.84 * light);
+    float3 finalRgb = clamp(darkBase + litDots, 0.0, 1.0);
+
+    // Premultiplied alpha output for Skia AGSL
+    float a = clamp(iAlpha, 0.0, 1.0);
+    return half4(finalRgb * a, a);
+}
+"""
+
+/**
+ * 3-second Gemini-style diagonal halftone dot-matrix reveal for horizontal photo inversion.
  *
- * When [isInverted] changes, an iridescent blue/violet/cyan aurora nebula blooms across
- * the photo with soft focus blur, twinkling 4-point Gemini sparkles, and a rotating
- * glowing halo border. At peak luminescence (50%), the image seamlessly mirrors
- * horizontally underneath the mist and clarifies back into razor-sharp focus.
+ * Uses a GPU-accelerated Skia AGSL RuntimeShader on Android 13+ (API 33+) and a clean
+ * Canvas halftone fallback on Android 8–12 (API 26–32).
  */
 @Composable
 fun FlipCardPhoto(
@@ -65,37 +125,43 @@ fun FlipCardPhoto(
     shape: Shape = RoundedCornerShape(20.dp),
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
 
-    // Displayed horizontal mirror state flips cleanly at the peak of the shimmer veil.
     var displayedInverted by remember(uri) { mutableStateOf(isInverted) }
     val progress = remember(uri) { Animatable(0f) }
 
     LaunchedEffect(isInverted) {
         if (isInverted == displayedInverted) return@LaunchedEffect
 
-        // Phase 1: Luminous aurora veil blooms & softens image (0 -> 0.5)
+        // First half (0 -> 0.5 = 1500ms): halftone matrix fades in & sweeps across photo
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 0.5f,
-            animationSpec = tween(durationMillis = 480, easing = GeminiEase)
+            animationSpec = tween(durationMillis = INVERT_DURATION_MS / 2, easing = LinearEasing)
         )
 
-        // Swap mirrored pixels underneath the peak iridescent glow
+        // Swap horizontally mirrored pixels underneath full dot-matrix veil
         displayedInverted = isInverted
 
-        // Phase 2: Aurora mist sweeps clear & sharpens into crisp focus (0.5 -> 1.0)
+        // Second half (0.5 -> 1.0 = 1500ms): wave completes & dot-matrix clears to sharp photo
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 680, easing = GeminiEase)
+            animationSpec = tween(durationMillis = INVERT_DURATION_MS / 2, easing = LinearEasing)
         )
         progress.snapTo(0f)
     }
 
     val p = progress.value
-    // Bell-curve intensity: 0 at rest, peaks smoothly at 1.0 around p = 0.5
-    val intensity = if (p <= 0f || p >= 1f) 0f else sin(p * PI).toFloat().coerceIn(0f, 1f)
-    val blurRadiusDp = (18f * intensity).dp
-    val subtleZoom = 1f + (0.025f * intensity)
+    // Smooth trapezoid envelope: 0->1 over first 18%, full rich matrix through middle, 1->0 over last 24%
+    val veilAlpha = when {
+        p <= 0f || p >= 1f -> 0f
+        p < 0.18f -> sin((p / 0.18f) * (PI / 2.0)).toFloat()
+        p > 0.76f -> sin(((1f - p) / 0.24f) * (PI / 2.0)).toFloat()
+        else -> 1f
+    }.coerceIn(0f, 1f)
+
+    val blurRadiusDp = (16f * veilAlpha).dp
+    val dotSpacingPx = with(density) { 5.2.dp.toPx() }
 
     Box(
         modifier = modifier
@@ -104,11 +170,10 @@ fun FlipCardPhoto(
         val imageModifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = (if (displayedInverted) -1f else 1f) * subtleZoom
-                scaleY = subtleZoom
+                scaleX = if (displayedInverted) -1f else 1f
             }
             .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && intensity > 0.01f) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
                     Modifier.blur(
                         radius = blurRadiusDp,
                         edgeTreatment = BlurredEdgeTreatment.Rectangle
@@ -128,163 +193,47 @@ fun FlipCardPhoto(
             modifier = imageModifier
         )
 
-        // Gemini-style iridescent aurora shimmer + sparkles + glowing perimeter halo
-        if (intensity > 0.005f) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val w = size.width
-                val h = size.height
-                val angle = p * 2f * PI.toFloat()
+        if (veilAlpha > 0.005f) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val shader = remember { RuntimeShader(HALFTONE_MATRIX_AGSL) }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    shader.setFloatUniform("iResolution", size.width, size.height)
+                    shader.setFloatUniform("iProgress", p)
+                    shader.setFloatUniform("iAlpha", veilAlpha * 0.94f)
+                    shader.setFloatUniform("iSpacing", dotSpacingPx)
+                    drawRect(brush = ShaderBrush(shader))
+                }
+            } else {
+                // Clean Canvas halftone dot-matrix fallback for Android 8–12
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val alpha = veilAlpha * 0.92f
+                    drawRect(color = Color(0xFF0A0A0D).copy(alpha = alpha))
 
-                // 1. Soft translucent dark-indigo frosted base so aurora colors pop cleanly
-                drawRect(
-                    color = GeminiIndigo.copy(alpha = 0.24f * intensity)
-                )
+                    val step = dotSpacingPx * 1.45f
+                    val cols = (size.width / step).toInt() + 1
+                    val rows = (size.height / step).toInt() + 1
+                    val waveCenter = -0.35f + p * 1.75f
 
-                // 2. Swirling multi-blob aurora plasma gradients (Gemini generation look)
-                val blob1Center = Offset(
-                    x = w * (0.28f + 0.44f * p),
-                    y = h * (0.25f + 0.22f * sin(angle))
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            GeminiBlue.copy(alpha = 0.72f * intensity),
-                            GeminiViolet.copy(alpha = 0.36f * intensity),
-                            Color.Transparent
-                        ),
-                        center = blob1Center,
-                        radius = maxOf(w, h) * 0.78f
-                    )
-                )
-
-                val blob2Center = Offset(
-                    x = w * (0.76f - 0.52f * p),
-                    y = h * (0.72f - 0.24f * cos(angle))
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            GeminiCyan.copy(alpha = 0.68f * intensity),
-                            GeminiBlue.copy(alpha = 0.32f * intensity),
-                            Color.Transparent
-                        ),
-                        center = blob2Center,
-                        radius = maxOf(w, h) * 0.72f
-                    )
-                )
-
-                val blob3Center = Offset(
-                    x = w * (0.50f + 0.26f * cos(angle)),
-                    y = h * (0.48f - 0.30f * sin(angle))
-                )
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            GeminiMagenta.copy(alpha = 0.45f * intensity),
-                            GeminiViolet.copy(alpha = 0.25f * intensity),
-                            Color.Transparent
-                        ),
-                        center = blob3Center,
-                        radius = maxOf(w, h) * 0.62f
-                    )
-                )
-
-                // 3. Diagonal luminous shimmer wave sweeping across the frame
-                val sweepStart = Offset(w * (p * 1.8f - 0.6f), h * (p * 1.4f - 0.5f))
-                val sweepEnd = Offset(sweepStart.x + w * 0.85f, sweepStart.y + h * 0.85f)
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.White.copy(alpha = 0.34f * intensity),
-                            GeminiCyan.copy(alpha = 0.28f * intensity),
-                            Color.Transparent
-                        ),
-                        start = sweepStart,
-                        end = sweepEnd
-                    )
-                )
-
-                // 4. Twinkling 4-point Gemini sparkle stars
-                drawGeminiSparkle(
-                    center = Offset(w * 0.50f, h * 0.48f),
-                    radius = minOf(w, h) * 0.11f * intensity,
-                    alpha = 0.95f * intensity,
-                    rotationDeg = p * 90f
-                )
-                drawGeminiSparkle(
-                    center = Offset(w * 0.27f, h * 0.32f),
-                    radius = minOf(w, h) * 0.055f * sin((p * 1.25f).coerceIn(0f, 1f) * PI).toFloat(),
-                    alpha = 0.82f * intensity,
-                    rotationDeg = -p * 110f
-                )
-                drawGeminiSparkle(
-                    center = Offset(w * 0.74f, h * 0.64f),
-                    radius = minOf(w, h) * 0.065f * sin(((p - 0.12f).coerceIn(0f, 1f)) * PI).toFloat(),
-                    alpha = 0.85f * intensity,
-                    rotationDeg = p * 130f
-                )
-                drawGeminiSparkle(
-                    center = Offset(w * 0.68f, h * 0.26f),
-                    radius = minOf(w, h) * 0.042f * intensity,
-                    alpha = 0.70f * intensity,
-                    rotationDeg = p * 75f
-                )
-
-                // 5. Rotating iridescent border glow around the photo frame
-                val strokePx = 3.dp.toPx()
-                val cornerPx = 20.dp.toPx()
-                rotate(degrees = p * 360f) {
-                    drawRoundRect(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                GeminiBlue.copy(alpha = 0.92f * intensity),
-                                GeminiCyan.copy(alpha = 0.95f * intensity),
-                                GeminiViolet.copy(alpha = 0.92f * intensity),
-                                GeminiMagenta.copy(alpha = 0.85f * intensity),
-                                GeminiBlue.copy(alpha = 0.92f * intensity),
+                    for (r in 0..rows) {
+                        val y = r * step
+                        val ny = y / size.height.coerceAtLeast(1f)
+                        val rowOffset = if (r % 2 == 0) 0f else step * 0.5f
+                        for (cIdx in 0..cols) {
+                            val x = cIdx * step + rowOffset
+                            val nx = x / size.width.coerceAtLeast(1f)
+                            val diag = nx * 0.72f + ny * 0.68f
+                            val band = exp(-((diag - waveCenter) * 2.3f).pow(2)).toFloat()
+                            val light = (0.18f + 0.82f * band).coerceIn(0f, 1f)
+                            val dotRadius = step * (0.14f + 0.16f * light)
+                            drawCircle(
+                                color = Color.White.copy(alpha = (0.15f + 0.72f * light) * alpha),
+                                radius = dotRadius,
+                                center = Offset(x, y)
                             )
-                        ),
-                        cornerRadius = CornerRadius(cornerPx, cornerPx),
-                        style = Stroke(width = strokePx)
-                    )
+                        }
+                    }
                 }
             }
         }
-    }
-}
-
-private fun DrawScope.drawGeminiSparkle(
-    center: Offset,
-    radius: Float,
-    alpha: Float,
-    rotationDeg: Float,
-) {
-    if (radius <= 1f || alpha <= 0.01f) return
-    val inner = radius * 0.22f
-    val path = Path().apply {
-        moveTo(center.x, center.y - radius)
-        quadraticTo(center.x + inner, center.y - inner, center.x + radius, center.y)
-        quadraticTo(center.x + inner, center.y + inner, center.x, center.y + radius)
-        quadraticTo(center.x - inner, center.y + inner, center.x - radius, center.y)
-        quadraticTo(center.x - inner, center.y - inner, center.x, center.y - radius)
-        close()
-    }
-    rotate(degrees = rotationDeg, pivot = center) {
-        // Soft halo behind star
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.45f * alpha),
-                    GeminiCyan.copy(alpha = 0.20f * alpha),
-                    Color.Transparent
-                ),
-                center = center,
-                radius = radius * 1.45f
-            ),
-            radius = radius * 1.45f,
-            center = center
-        )
-        drawPath(path = path, color = Color.White.copy(alpha = alpha))
     }
 }
