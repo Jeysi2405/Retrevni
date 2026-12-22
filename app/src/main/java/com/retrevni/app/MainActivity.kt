@@ -1,0 +1,92 @@
+package com.retrevni.app
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.retrevni.app.ui.StudioScreen
+import com.retrevni.app.ui.StudioViewModel
+import com.retrevni.app.ui.theme.RetrevniTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        super.onCreate(savedInstanceState)
+
+        setContent {
+            RetrevniTheme {
+                val studioViewModel: StudioViewModel = viewModel()
+                val uiState by studioViewModel.uiState.collectAsState()
+
+                // OpenMultipleDocuments bypasses Android Photo Picker's 100-photo cap
+                // and delivers raw untouched bytes directly for true lossless processing.
+                val photoPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenMultipleDocuments()
+                ) { uris ->
+                    if (uris.isNotEmpty()) {
+                        studioViewModel.addPhotos(uris)
+                    }
+                }
+
+                // Legacy storage write permission only required on Android 8–9 (API 26–28).
+                var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                val legacyWritePermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    val action = pendingSaveAction
+                    pendingSaveAction = null
+                    if (granted) {
+                        action?.invoke()
+                    }
+                }
+
+                fun runWithSavePermission(action: () -> Unit) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        action()
+                        return
+                    }
+                    val granted = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.WRITE_EXTERNAL_STORAGE
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        action()
+                    } else {
+                        pendingSaveAction = action
+                        legacyWritePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    }
+                }
+
+                StudioScreen(
+                    uiState = uiState,
+                    onPickPhotos = { photoPickerLauncher.launch(arrayOf("image/*")) },
+                    onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
+                    onToggleInvertAll = { studioViewModel.toggleInvertAll() },
+                    onSaveSingle = { id -> runWithSavePermission { studioViewModel.saveSingle(id) } },
+                    onSaveAll = { runWithSavePermission { studioViewModel.saveAllInverted() } },
+                    onRemovePhoto = { id -> studioViewModel.removePhoto(id) },
+                    onClearAll = { studioViewModel.clearAll() },
+                    onInspectPhoto = { id -> studioViewModel.openInspect(id) },
+                    onDismissBanner = { studioViewModel.dismissBanner() }
+                )
+            }
+        }
+    }
+}
