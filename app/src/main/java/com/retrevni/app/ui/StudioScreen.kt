@@ -1,5 +1,6 @@
 package com.retrevni.app.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.retrevni.app.ui.components.FlipCardPhoto
+import com.retrevni.app.ui.components.InAppPhotoPickerDialog
 import com.retrevni.app.ui.components.RetrevniLogo
 import com.retrevni.app.ui.components.SettingsUpdateDialog
 import com.retrevni.app.ui.theme.StudioColors
@@ -74,7 +76,13 @@ import java.io.File
 fun StudioScreen(
     uiState: StudioUiState,
     currentVersionName: String,
+    hasFullPhotoAccess: Boolean,
+    hasAnyPhotoAccess: Boolean,
     onPickPhotos: () -> Unit,
+    onRequestPhotoAccess: () -> Unit,
+    onRefreshDevicePhotos: () -> Unit,
+    onConfirmPickedPhotos: (List<Uri>) -> Unit,
+    onClosePhotoPicker: () -> Unit,
     onToggleInvert: (Long) -> Unit,
     onToggleInvertAll: () -> Unit,
     onSaveSingle: (Long) -> Unit,
@@ -158,6 +166,19 @@ fun StudioScreen(
                 )
             }
 
+            if (uiState.isPhotoPickerOpen) {
+                InAppPhotoPickerDialog(
+                    devicePhotos = uiState.devicePhotos,
+                    isLoading = uiState.isLoadingDevicePhotos,
+                    hasFullAccess = hasFullPhotoAccess,
+                    hasAnyAccess = hasAnyPhotoAccess,
+                    onRequestAccess = onRequestPhotoAccess,
+                    onRefresh = onRefreshDevicePhotos,
+                    onConfirmSelection = onConfirmPickedPhotos,
+                    onDismiss = onClosePhotoPicker
+                )
+            }
+
             if (uiState.isSettingsOpen) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
@@ -212,7 +233,7 @@ private fun EmptyStudioHome(
             }
         }
 
-        // Center studio drop card
+        // Center studio card — labels only
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -228,23 +249,14 @@ private fun EmptyStudioHome(
             Spacer(modifier = Modifier.height(28.dp))
 
             Text(
-                text = "Mirror any photo",
+                text = "Retrevni",
                 color = StudioColors.TextPrimary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.4).sp
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = "100% offline · Unlimited photos · Zero quality loss",
-                color = StudioColors.TextSecondary,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(28.dp))
 
             Button(
                 onClick = onPickPhotos,
@@ -270,13 +282,7 @@ private fun EmptyStudioHome(
             }
         }
 
-        // Subtle footer hint
-        Text(
-            text = "Pick 1 or select unlimited photos at once",
-            color = StudioColors.TextSecondary.copy(alpha = 0.7f),
-            fontSize = 12.sp,
-            modifier = Modifier.padding(bottom = 24.dp)
-        )
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -499,7 +505,7 @@ private fun BatchPhotoStudio(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${uiState.invertedCount} inverted · Tap any photo to flip",
+                    text = "${uiState.invertedCount} Inverted",
                     color = StudioColors.TextSecondary,
                     fontSize = 12.sp
                 )
@@ -558,7 +564,7 @@ private fun BatchPhotoStudio(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Saving lossless copies...",
+                        text = "Saving",
                         color = StudioColors.TextSecondary,
                         fontSize = 12.sp
                     )

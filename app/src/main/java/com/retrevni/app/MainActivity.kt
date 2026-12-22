@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,14 +37,53 @@ class MainActivity : ComponentActivity() {
                 val studioViewModel: StudioViewModel = viewModel()
                 val uiState by studioViewModel.uiState.collectAsState()
 
-                // OpenMultipleDocuments bypasses Android Photo Picker's 100-photo cap
-                // and delivers raw untouched bytes directly for true lossless processing.
-                val photoPickerLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.OpenMultipleDocuments()
-                ) { uris ->
-                    if (uris.isNotEmpty()) {
-                        studioViewModel.addPhotos(uris)
+                // Trigger recomposition when runtime photo access state changes.
+                var permissionRefreshTick by remember { mutableIntStateOf(0) }
+
+                fun hasFullPhotoAccess(): Boolean {
+                    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_IMAGES
+                        ) == PackageManager.PERMISSION_GRANTED
+                    } else {
+                        ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_EXTERNAL_STORAGE
+                        ) == PackageManager.PERMISSION_GRANTED
                     }
+                }
+
+                fun hasAnyPhotoAccess(): Boolean {
+                    if (hasFullPhotoAccess()) return true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        return ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                        ) == PackageManager.PERMISSION_GRANTED
+                    }
+                    return false
+                }
+
+                fun requiredPhotoPermissions(): Array<String> = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                    )
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> arrayOf(
+                        Manifest.permission.READ_MEDIA_IMAGES
+                    )
+                    else -> arrayOf(
+                        Manifest.permission.READ_EXTERNAL_STORAGE
+                    )
+                }
+
+                val photoAccessLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestMultiplePermissions()
+                ) {
+                    permissionRefreshTick++
+                    val granted = hasAnyPhotoAccess()
+                    studioViewModel.openPhotoPicker(loadPhotos = granted)
                 }
 
                 // Legacy storage write permission only required on Android 8–9 (API 26–28).
@@ -98,10 +138,34 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val fullAccess = remember(permissionRefreshTick) { hasFullPhotoAccess() }
+                val anyAccess = remember(permissionRefreshTick) { hasAnyPhotoAccess() }
+
                 StudioScreen(
                     uiState = uiState,
                     currentVersionName = studioViewModel.currentVersionName,
-                    onPickPhotos = { photoPickerLauncher.launch(arrayOf("image/*")) },
+                    hasFullPhotoAccess = fullAccess,
+                    hasAnyPhotoAccess = anyAccess,
+                    onPickPhotos = {
+                        if (hasAnyPhotoAccess()) {
+                            studioViewModel.openPhotoPicker(loadPhotos = true)
+                        } else {
+                            photoAccessLauncher.launch(requiredPhotoPermissions())
+                        }
+                    },
+                    onRequestPhotoAccess = {
+                        photoAccessLauncher.launch(requiredPhotoPermissions())
+                    },
+                    onRefreshDevicePhotos = {
+                        studioViewModel.refreshDevicePhotos()
+                    },
+                    onConfirmPickedPhotos = { uris ->
+                        studioViewModel.addPhotos(uris)
+                        studioViewModel.closePhotoPicker()
+                    },
+                    onClosePhotoPicker = {
+                        studioViewModel.closePhotoPicker()
+                    },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onToggleInvertAll = { studioViewModel.toggleInvertAll() },
                     onSaveSingle = { id -> runWithSavePermission { studioViewModel.saveSingle(id) } },

@@ -86,7 +86,7 @@ fun SettingsUpdateDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Retrevni v$currentVersion",
+                        text = "v$currentVersion",
                         color = StudioColors.TextSecondary,
                         fontSize = 12.sp
                     )
@@ -97,7 +97,7 @@ fun SettingsUpdateDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close settings",
+                        contentDescription = "Close",
                         tint = StudioColors.TextSecondary
                     )
                 }
@@ -105,7 +105,7 @@ fun SettingsUpdateDialog(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Update Section Card
+            // App Updates Card — labels only
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -130,16 +130,10 @@ fun SettingsUpdateDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 when (updateState) {
                     UpdateUiState.Idle -> {
-                        Text(
-                            text = "Check GitHub Releases for a newer version of Retrevni.",
-                            color = StudioColors.TextSecondary,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
                         Button(
                             onClick = onCheckUpdates,
                             shape = RoundedCornerShape(12.dp),
@@ -159,7 +153,7 @@ fun SettingsUpdateDialog(
                     UpdateUiState.Checking -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                            modifier = Modifier.padding(vertical = 6.dp)
                         ) {
                             CircularProgressIndicator(
                                 color = StudioColors.AccentWhite,
@@ -168,7 +162,7 @@ fun SettingsUpdateDialog(
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "Checking GitHub Releases...",
+                                text = "Checking...",
                                 color = StudioColors.TextSecondary,
                                 fontSize = 13.sp
                             )
@@ -185,7 +179,7 @@ fun SettingsUpdateDialog(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "You're on the latest version (v$currentVersion)",
+                                text = "Up to date · v$currentVersion",
                                 color = StudioColors.AccentMint,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium
@@ -279,7 +273,7 @@ fun SettingsUpdateDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "Downloading v${updateState.release.versionName}...",
+                                text = "Downloading v${updateState.release.versionName}",
                                 color = StudioColors.TextPrimary,
                                 fontSize = 13.sp
                             )
@@ -304,7 +298,7 @@ fun SettingsUpdateDialog(
 
                     is UpdateUiState.ReadyToInstall -> {
                         Text(
-                            text = "v${updateState.release.versionName} downloaded and ready to install.",
+                            text = "v${updateState.release.versionName} Ready",
                             color = StudioColors.AccentMint,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -322,7 +316,7 @@ fun SettingsUpdateDialog(
                         ) {
                             Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Install Update", fontWeight = FontWeight.SemiBold)
+                            Text("Install", fontWeight = FontWeight.SemiBold)
                         }
                     }
 
@@ -330,8 +324,7 @@ fun SettingsUpdateDialog(
                         Text(
                             text = updateState.message,
                             color = StudioColors.Danger,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp
+                            fontSize = 12.sp
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
@@ -346,20 +339,11 @@ fun SettingsUpdateDialog(
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Try Again", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("Retry", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "Photo mirroring and lossless saving always run 100% locally on your device.",
-                color = StudioColors.TextSecondary.copy(alpha = 0.75f),
-                fontSize = 11.sp,
-                lineHeight = 15.sp
-            )
         }
     }
 }

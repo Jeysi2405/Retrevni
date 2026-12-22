@@ -8,6 +8,8 @@ import com.retrevni.app.BuildConfig
 import com.retrevni.app.engine.DetectedImageFormat
 import com.retrevni.app.engine.FlipSaveResult
 import com.retrevni.app.engine.LosslessFlipEngine
+import com.retrevni.app.storage.DevicePhoto
+import com.retrevni.app.storage.GalleryMediaRepository
 import com.retrevni.app.updater.GitHubAppUpdater
 import com.retrevni.app.updater.ReleaseInfo
 import com.retrevni.app.updater.VersionComparator
@@ -64,6 +66,9 @@ data class StudioUiState(
     val isBannerError: Boolean = false,
     val isSettingsOpen: Boolean = false,
     val updateState: UpdateUiState = UpdateUiState.Idle,
+    val isPhotoPickerOpen: Boolean = false,
+    val devicePhotos: List<DevicePhoto> = emptyList(),
+    val isLoadingDevicePhotos: Boolean = false,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
     val allInverted: Boolean get() = photos.isNotEmpty() && photos.all { it.isInverted }
@@ -73,6 +78,7 @@ data class StudioUiState(
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
     private val engine = LosslessFlipEngine(application.applicationContext)
+    private val galleryRepo = GalleryMediaRepository(application.applicationContext)
     val updater = GitHubAppUpdater(application.applicationContext)
     private val nextId = AtomicLong(1L)
 
@@ -220,8 +226,35 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { state ->
             StudioUiState(
                 isSettingsOpen = state.isSettingsOpen,
-                updateState = state.updateState
+                updateState = state.updateState,
+                isPhotoPickerOpen = state.isPhotoPickerOpen,
+                devicePhotos = state.devicePhotos,
+                isLoadingDevicePhotos = state.isLoadingDevicePhotos
             )
+        }
+    }
+
+    fun openPhotoPicker(loadPhotos: Boolean) {
+        _uiState.update { it.copy(isPhotoPickerOpen = true) }
+        if (loadPhotos) {
+            refreshDevicePhotos()
+        }
+    }
+
+    fun closePhotoPicker() {
+        _uiState.update { it.copy(isPhotoPickerOpen = false) }
+    }
+
+    fun refreshDevicePhotos() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingDevicePhotos = true) }
+            val loaded = runCatching { galleryRepo.loadDevicePhotos() }.getOrDefault(emptyList())
+            _uiState.update {
+                it.copy(
+                    devicePhotos = loaded,
+                    isLoadingDevicePhotos = false
+                )
+            }
         }
     }
 
@@ -261,9 +294,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 onFailure = { error ->
                     val friendly = if (error is UnknownHostException) {
-                        "No internet connection. Photo mirroring still works 100% offline."
+                        "Offline"
                     } else {
-                        error.message ?: "Could not check for updates."
+                        error.message ?: "Check failed"
                     }
                     _uiState.update { it.copy(updateState = UpdateUiState.Error(friendly)) }
                 }
@@ -330,7 +363,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     _uiState.update {
                         it.copy(
-                            bannerMessage = "Saved ${saved.formatLabel} · ${saved.elapsedMs}ms · Pictures/Retrevni",
+                            bannerMessage = "Saved · ${saved.formatLabel} · ${saved.elapsedMs}ms",
                             isBannerError = false
                         )
                     }
@@ -392,10 +425,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val failCount = failed.get()
             val okCount = total - failCount
             val message = when {
-                failCount == 0 && okCount == 1 -> "Saved 1 lossless photo to Pictures/Retrevni"
-                failCount == 0 -> "Saved $okCount lossless photos to Pictures/Retrevni"
-                okCount == 0 -> "Failed to save $failCount photo(s)"
-                else -> "Saved $okCount lossless photo(s) · $failCount failed"
+                failCount == 0 && okCount == 1 -> "Saved (1)"
+                failCount == 0 -> "Saved ($okCount)"
+                okCount == 0 -> "Failed ($failCount)"
+                else -> "Saved ($okCount) · Failed ($failCount)"
             }
 
             _uiState.update {
