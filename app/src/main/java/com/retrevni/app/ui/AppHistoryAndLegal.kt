@@ -25,6 +25,21 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.0.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Light Mode theme with System / Light / Dark appearance switcher in Settings"),
+                ChangeEntry(ChangeKind.ADDED, "Lossless Vertical Flip and 90° Rotate tools powered by native libjpeg-turbo D4 math"),
+                ChangeEntry(ChangeKind.ADDED, "Interactive Split-Slider Before / After Loupe on transformed photos"),
+                ChangeEntry(ChangeKind.ADDED, "Pinch-to-Zoom and pan on photo previews and Inverted Album viewer"),
+                ChangeEntry(ChangeKind.ADDED, "EXIF Metadata Cleaner toggle in Settings to strip GPS and camera metadata losslessly"),
+                ChangeEntry(ChangeKind.ADDED, "Custom Output Folder and Filename Format options in Settings"),
+                ChangeEntry(ChangeKind.ADDED, "Share-to-Retrevni support from Gallery, Photos, and system Share menus"),
+                ChangeEntry(ChangeKind.ADDED, "Quick Share action and labeled action chips across the Album and Recycle Bin"),
+                ChangeEntry(ChangeKind.CHANGED, "Redesigned app icon to blue and white split-frame reflection mark"),
+                ChangeEntry(ChangeKind.CHANGED, "Increased spacing inside the photo folder dropdown menu"),
+            )
+        ),
+        VersionChangelog(
             version = "1.9.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Hold photo to peek at the original un-inverted photo"),

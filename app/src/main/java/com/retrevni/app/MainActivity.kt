@@ -1,6 +1,7 @@
 package com.retrevni.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
@@ -14,6 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,25 +25,44 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.core.view.WindowCompat
+import com.retrevni.app.storage.DevicePhoto
+import com.retrevni.app.storage.ThemeMode
 import com.retrevni.app.ui.StudioScreen
 import com.retrevni.app.ui.StudioViewModel
 import com.retrevni.app.ui.theme.RetrevniTheme
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+
+    private val studioViewModel: StudioViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
 
-        setContent {
-            RetrevniTheme {
-                val studioViewModel: StudioViewModel = viewModel()
-                val uiState by studioViewModel.uiState.collectAsState()
+        handleShareIntent(intent)
 
+        setContent {
+            val uiState by studioViewModel.uiState.collectAsState()
+            val themeMode = uiState.preferences.themeMode
+            val isDark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            // Keep system status bar & navigation bar icons crisp in both Light and Dark mode.
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+            }
+
+            RetrevniTheme(themeMode = themeMode) {
                 var permissionRefreshTick by remember { mutableIntStateOf(0) }
 
                 fun hasFullPhotoAccess(): Boolean {
@@ -88,7 +111,6 @@ class MainActivity : ComponentActivity() {
                     studioViewModel.openPhotoPicker(loadPhotos = granted)
                 }
 
-                // Android 11+ MediaStore delete consent launcher for older photos not owned by this install
                 val mediaDeleteConsentLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartIntentSenderForResult()
                 ) {
@@ -106,7 +128,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Legacy storage write permission only required on Android 8–9 (API 26–28).
                 var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
                 val legacyWritePermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission()
@@ -118,7 +139,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Handles "Install unknown apps" permission return flow on Android 8+.
                 var pendingInstallApk by remember { mutableStateOf<File?>(null) }
                 val installPermissionLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartActivityForResult()
@@ -189,6 +209,9 @@ class MainActivity : ComponentActivity() {
                     onCloseAlbum = {
                         studioViewModel.closeAlbum()
                     },
+                    onShareAlbumPhotos = { photos ->
+                        sharePhotos(photos)
+                    },
                     onEditAlbumPhotos = { photos ->
                         studioViewModel.editAlbumPhotos(photos)
                     },
@@ -209,6 +232,8 @@ class MainActivity : ComponentActivity() {
                     onEmptyBin = {
                         studioViewModel.emptyRecycleBin()
                     },
+                    onApplyTransform = { id, op -> studioViewModel.applyTransform(id, op) },
+                    onResetTransform = { id -> studioViewModel.resetTransform(id) },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onTogglePhotoSelection = { id -> studioViewModel.togglePhotoSelection(id) },
                     onInvertAllRemaining = { studioViewModel.invertAllRemaining() },
@@ -221,6 +246,10 @@ class MainActivity : ComponentActivity() {
                     onDismissBanner = { studioViewModel.dismissBanner() },
                     onOpenSettings = { studioViewModel.openSettings() },
                     onCloseSettings = { studioViewModel.closeSettings() },
+                    onSelectThemeMode = { mode -> studioViewModel.setThemeMode(mode) },
+                    onToggleStripExif = { strip -> studioViewModel.setStripExifMetadata(strip) },
+                    onSetOutputFolder = { folder -> studioViewModel.setOutputFolderName(folder) },
+                    onSelectFilenameFormat = { fmt -> studioViewModel.setFilenameFormat(fmt) },
                     onCheckUpdates = { studioViewModel.checkForUpdates() },
                     onDownloadUpdate = {
                         studioViewModel.downloadUpdate { apkFile ->
@@ -231,5 +260,58 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShareIntent(intent)
+    }
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) return
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (uri != null) {
+                    studioViewModel.loadSharedPhotos(listOf(uri))
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                }
+                if (!uris.isNullOrEmpty()) {
+                    studioViewModel.loadSharedPhotos(uris)
+                }
+            }
+        }
+    }
+
+    private fun sharePhotos(photos: List<DevicePhoto>) {
+        if (photos.isEmpty()) return
+        val shareIntent = if (photos.size == 1) {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "image/*"
+                putExtra(Intent.EXTRA_STREAM, photos.first().uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            val uris = ArrayList<Uri>(photos.map { it.uri })
+            Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                type = "image/*"
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        startActivity(Intent.createChooser(shareIntent, "Share"))
     }
 }

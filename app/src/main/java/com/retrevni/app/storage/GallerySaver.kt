@@ -13,23 +13,24 @@ import java.io.IOException
 import java.io.OutputStream
 
 object GallerySaver {
-    const val ALBUM_NAME = "Retrevni"
+    const val DEFAULT_ALBUM_NAME = "Retrevni"
+    const val ALBUM_NAME = DEFAULT_ALBUM_NAME
 
     /**
-     * Saves an image into the device Gallery under Pictures/Retrevni/ without modifying
-     * any original files. Uses Scoped Storage IS_PENDING on Android 10+ so Gallery apps
-     * immediately see crisp, completed files.
+     * Saves an image into Pictures/<albumName>/ without modifying original files.
      */
     fun saveImage(
         context: Context,
         displayName: String,
         mimeType: String,
+        albumName: String = DEFAULT_ALBUM_NAME,
         writer: (OutputStream) -> Unit,
     ): Uri {
+        val cleanAlbum = RetrevniPrefsRepository.sanitizeFolderName(albumName)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            saveWithMediaStoreQ(context, displayName, mimeType, writer)
+            saveWithMediaStoreQ(context, displayName, mimeType, cleanAlbum, writer)
         } else {
-            saveLegacyPicturesDir(context, displayName, mimeType, writer)
+            saveLegacyPicturesDir(context, displayName, mimeType, cleanAlbum, writer)
         }
     }
 
@@ -37,6 +38,7 @@ object GallerySaver {
         context: Context,
         displayName: String,
         mimeType: String,
+        albumName: String,
         writer: (OutputStream) -> Unit,
     ): Uri {
         val resolver = context.contentResolver
@@ -45,7 +47,7 @@ object GallerySaver {
             put(MediaStore.Images.Media.MIME_TYPE, mimeType)
             put(
                 MediaStore.Images.Media.RELATIVE_PATH,
-                "${Environment.DIRECTORY_PICTURES}/$ALBUM_NAME"
+                "${Environment.DIRECTORY_PICTURES}/$albumName"
             )
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
@@ -75,10 +77,11 @@ object GallerySaver {
         context: Context,
         displayName: String,
         mimeType: String,
+        albumName: String,
         writer: (OutputStream) -> Unit,
     ): Uri {
         val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
-        val albumDir = File(picturesDir, ALBUM_NAME)
+        val albumDir = File(picturesDir, albumName)
         if (!albumDir.exists() && !albumDir.mkdirs()) {
             throw IOException("Could not create album directory: ${albumDir.absolutePath}")
         }

@@ -35,7 +35,7 @@ private data class ConfettiPiece(
 
 private val ConfettiPalette = listOf(
     StudioColors.AccentBlue,
-    StudioColors.AccentBlueSoft,
+    Color(0xFF60A5FA),
     Color(0xFF93C5FD),
     Color(0xFFFFFFFF),
     Color(0xFFD4D4D8),

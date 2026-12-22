@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -61,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -73,16 +76,24 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.FlipHorizontal
+import com.adamglin.phosphoricons.fill.FlipVertical
 import com.adamglin.phosphoricons.fill.Images
+import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.ArrowsOutSimple
 import com.adamglin.phosphoricons.regular.DotsThreeVertical
+import com.adamglin.phosphoricons.regular.FlipHorizontal
+import com.adamglin.phosphoricons.regular.FlipVertical
 import com.adamglin.phosphoricons.regular.GearSix
 import com.adamglin.phosphoricons.regular.Images
 import com.adamglin.phosphoricons.regular.Plus
+import com.adamglin.phosphoricons.regular.SplitHorizontal
 import com.adamglin.phosphoricons.regular.X
+import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.storage.DevicePhoto
+import com.retrevni.app.storage.FilenameFormat
+import com.retrevni.app.storage.ThemeMode
 import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
@@ -113,12 +124,15 @@ fun StudioScreen(
     onClosePhotoPicker: () -> Unit,
     onOpenAlbum: () -> Unit,
     onCloseAlbum: () -> Unit,
+    onShareAlbumPhotos: (List<DevicePhoto>) -> Unit,
     onEditAlbumPhotos: (List<DevicePhoto>) -> Unit,
     onSaveAlbumPhotos: (List<DevicePhoto>) -> Unit,
     onDeleteAlbumPhotosToBin: (List<DevicePhoto>) -> Unit,
     onRestoreFromBin: (Set<String>) -> Unit,
     onDeletePermanentlyFromBin: (Set<String>) -> Unit,
     onEmptyBin: () -> Unit,
+    onApplyTransform: (Long, JpegTransformOp) -> Unit,
+    onResetTransform: (Long) -> Unit,
     onToggleInvert: (Long) -> Unit,
     onTogglePhotoSelection: (Long) -> Unit,
     onInvertAllRemaining: () -> Unit,
@@ -131,6 +145,10 @@ fun StudioScreen(
     onDismissBanner: () -> Unit,
     onOpenSettings: () -> Unit,
     onCloseSettings: () -> Unit,
+    onSelectThemeMode: (ThemeMode) -> Unit,
+    onToggleStripExif: (Boolean) -> Unit,
+    onSetOutputFolder: (String) -> Unit,
+    onSelectFilenameFormat: (FilenameFormat) -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallApk: (File) -> Unit,
@@ -148,7 +166,6 @@ fun StudioScreen(
         color = StudioColors.Background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Smooth micro animation when switching between Home, Single Studio, and Batch Studio
             AnimatedContent(
                 targetState = rootStage,
                 transitionSpec = {
@@ -184,9 +201,13 @@ fun StudioScreen(
                                 onPickMore = onPickPhotos,
                                 onOpenAlbum = onOpenAlbum,
                                 onOpenSettings = onOpenSettings,
-                                onToggleInvert = {
+                                onApplyTransform = { op ->
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onToggleInvert(photo.id)
+                                    onApplyTransform(photo.id, op)
+                                },
+                                onReset = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onResetTransform(photo.id)
                                 },
                                 onSave = { onSaveSingle(photo.id) },
                                 onDismissBanner = onDismissBanner
@@ -211,7 +232,7 @@ fun StudioScreen(
                             },
                             onUndoSingle = { id ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleInvert(id)
+                                onResetTransform(id)
                             },
                             onInvertAll = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -230,7 +251,6 @@ fun StudioScreen(
                 }
             }
 
-            // Fullscreen inspect overlay for batch items with micro animation
             val inspected = uiState.inspectedPhotoId?.let { id ->
                 uiState.photos.firstOrNull { it.id == id }
             }
@@ -243,9 +263,13 @@ fun StudioScreen(
                     InspectPhotoOverlay(
                         photo = inspected,
                         onDismiss = { onInspectPhoto(null) },
-                        onToggleInvert = {
+                        onApplyTransform = { op ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleInvert(inspected.id)
+                            onApplyTransform(inspected.id, op)
+                        },
+                        onReset = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onResetTransform(inspected.id)
                         },
                         onSave = { onSaveSingle(inspected.id) }
                     )
@@ -274,10 +298,12 @@ fun StudioScreen(
                 exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
             ) {
                 RetrevniAlbumOverlay(
+                    albumTitle = uiState.preferences.outputFolderName,
                     albumPhotos = uiState.albumPhotos,
                     trashedPhotos = uiState.trashedPhotos,
                     isLoading = uiState.isLoadingAlbum,
                     albumBanner = uiState.albumBanner,
+                    onSharePhotos = onShareAlbumPhotos,
                     onEditPhotos = onEditAlbumPhotos,
                     onSavePhotos = onSaveAlbumPhotos,
                     onDeletePhotosToBin = onDeleteAlbumPhotosToBin,
@@ -295,7 +321,12 @@ fun StudioScreen(
             ) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
+                    preferences = uiState.preferences,
                     updateState = uiState.updateState,
+                    onSelectThemeMode = onSelectThemeMode,
+                    onToggleStripExif = onToggleStripExif,
+                    onSetOutputFolder = onSetOutputFolder,
+                    onSelectFilenameFormat = onSelectFilenameFormat,
                     onCheckUpdates = onCheckUpdates,
                     onDownloadAndInstall = onDownloadUpdate,
                     onInstallDownloaded = onInstallApk,
@@ -303,7 +334,6 @@ fun StudioScreen(
                 )
             }
 
-            // Slow, graceful confetti celebration after clicking Save
             SaveConfettiOverlay(triggerToken = uiState.confettiToken)
         }
     }
@@ -324,7 +354,6 @@ private fun EmptyStudioHome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Minimal top bar: App name top-left, Settings top-right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -348,7 +377,6 @@ private fun EmptyStudioHome(
             }
         }
 
-        // Centered matching full-pill buttons: Select Photos + Album directly below
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -359,8 +387,8 @@ private fun EmptyStudioHome(
                 onClick = onPickPhotos,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.AccentWhite,
-                    contentColor = StudioColors.Background
+                    containerColor = StudioColors.PrimaryButtonBg,
+                    contentColor = StudioColors.PrimaryButtonFg
                 ),
                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
                 modifier = Modifier
@@ -384,8 +412,8 @@ private fun EmptyStudioHome(
                 onClick = onOpenAlbum,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.AccentWhite,
-                    contentColor = StudioColors.Background
+                    containerColor = StudioColors.PrimaryButtonBg,
+                    contentColor = StudioColors.PrimaryButtonFg
                 ),
                 contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
                 modifier = Modifier
@@ -419,11 +447,18 @@ private fun SinglePhotoStudio(
     onPickMore: () -> Unit,
     onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
-    onToggleInvert: () -> Unit,
+    onApplyTransform: (JpegTransformOp) -> Unit,
+    onReset: () -> Unit,
     onSave: () -> Unit,
     onDismissBanner: () -> Unit,
 ) {
     BackHandler(enabled = !photo.isSaving, onBack = onBack)
+    var splitCompareEnabled by remember(photo.uri) { mutableStateOf(false) }
+
+    // Turn off split mode automatically if transform resets back to Original
+    if (!photo.isInverted && splitCompareEnabled) {
+        splitCompareEnabled = false
+    }
 
     Column(
         modifier = Modifier
@@ -457,13 +492,13 @@ private fun SinglePhotoStudio(
 
         FittedPhotoStage(
             photo = photo,
+            splitCompareEnabled = splitCompareEnabled,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         )
 
-        // Only errors show here; save notifications are removed
         if (isBannerError && bannerMessage != null) {
             StatusBanner(
                 message = bannerMessage,
@@ -472,10 +507,26 @@ private fun SinglePhotoStudio(
             )
         }
 
+        // Compact Lossless Transform Tool Strip: Flip H, Flip V, Rotate 90°, Split Loupe, Reset
+        TransformToolBar(
+            isTransformed = photo.isInverted,
+            splitCompareEnabled = splitCompareEnabled,
+            enabled = !photo.isSaving,
+            onFlipH = { onApplyTransform(JpegTransformOp.HFLIP) },
+            onFlipV = { onApplyTransform(JpegTransformOp.VFLIP) },
+            onRotate90 = { onApplyTransform(JpegTransformOp.ROT90) },
+            onToggleSplit = { splitCompareEnabled = !splitCompareEnabled },
+            onReset = onReset,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 18.dp)
         ) {
             AnimatedContent(
                 targetState = photo.isInverted,
@@ -487,11 +538,11 @@ private fun SinglePhotoStudio(
             ) { inverted ->
                 if (!inverted) {
                     Button(
-                        onClick = onToggleInvert,
+                        onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.AccentWhite,
-                            contentColor = StudioColors.Background
+                            containerColor = StudioColors.PrimaryButtonBg,
+                            contentColor = StudioColors.PrimaryButtonFg
                         ),
                         contentPadding = PaddingValues(vertical = 16.dp),
                         modifier = Modifier
@@ -524,34 +575,130 @@ private fun SinglePhotoStudio(
     }
 }
 
+@Composable
+private fun TransformToolBar(
+    isTransformed: Boolean,
+    splitCompareEnabled: Boolean,
+    enabled: Boolean,
+    onFlipH: () -> Unit,
+    onFlipV: () -> Unit,
+    onRotate90: () -> Unit,
+    onToggleSplit: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isTransformed) {
+            ToolPillChip(
+                icon = PhosphorIcons.Regular.FlipHorizontal,
+                label = "Flip H",
+                active = false,
+                enabled = enabled,
+                onClick = onFlipH
+            )
+        }
+        ToolPillChip(
+            icon = PhosphorIcons.Regular.FlipVertical,
+            label = "Flip V",
+            active = false,
+            enabled = enabled,
+            onClick = onFlipV
+        )
+        ToolPillChip(
+            icon = PhosphorIcons.Regular.ArrowClockwise,
+            label = "Rotate",
+            active = false,
+            enabled = enabled,
+            onClick = onRotate90
+        )
+        if (isTransformed) {
+            ToolPillChip(
+                icon = PhosphorIcons.Regular.SplitHorizontal,
+                label = "Split",
+                active = splitCompareEnabled,
+                enabled = enabled,
+                onClick = onToggleSplit
+            )
+            ToolPillChip(
+                icon = PhosphorIcons.Regular.ArrowCounterClockwise,
+                label = "Reset",
+                active = false,
+                enabled = enabled,
+                onClick = onReset
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolPillChip(
+    icon: ImageVector,
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (active) StudioColors.AccentBlue else StudioColors.Surface
+    val border = if (active) StudioColors.AccentBlue else StudioColors.Border
+    val fg = if (active) Color.White else StudioColors.TextPrimary
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.dp, border, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = fg,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = fg
+        )
+    }
+}
+
 /**
  * Exact photo-sized stage:
- * - Outside top-left: clean blue "Inverted" or muted "Original" label (no dot, no border)
- * - Outside top-right: resolution only (e.g. "3072 × 4096")
- * - Inside top-right of the photo: file type badge (e.g. "JPG") with respectable spacing
- * - Press and hold anywhere on an inverted photo to peek at the original un-inverted photo
- * - Pure black-and-white dot invert animation bounded strictly to the photo
+ * - Outside top-left: clean blue transform label ("Inverted", "Flipped V", "Rotated 90°", etc.) or muted "Original"
+ * - Outside top-right: resolution only (live-updated on 90° rotate!)
+ * - Inside top-right: file type badge ("JPG", "PNG", "WEBP") with respectable spacing
+ * - Pinch-to-Zoom & Pan + Hold-to-Peek original + Split-Slider Before/After Loupe
  */
 @Composable
 private fun FittedPhotoStage(
     photo: PhotoItem,
+    splitCompareEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
     var fallbackAspectRatio by remember(photo.uri) { mutableFloatStateOf(3f / 4f) }
-    var isPeekingOriginal by remember(photo.uri, photo.isInverted) { mutableStateOf(false) }
+    var isPeekingOriginal by remember(photo.uri, photo.transform) { mutableStateOf(false) }
 
-    val aspectRatio = remember(photo.width, photo.height, fallbackAspectRatio) {
-        if (photo.width > 0 && photo.height > 0) {
-            (photo.width.toFloat() / photo.height.toFloat()).coerceIn(0.25f, 4.0f)
+    val aspectRatio = remember(photo.effectiveWidth, photo.effectiveHeight, photo.transform, fallbackAspectRatio) {
+        if (photo.effectiveWidth > 0 && photo.effectiveHeight > 0) {
+            (photo.effectiveWidth.toFloat() / photo.effectiveHeight.toFloat()).coerceIn(0.25f, 4.0f)
         } else {
-            fallbackAspectRatio
+            val base = fallbackAspectRatio
+            if (photo.transform.swapsDimensions) (1f / base).coerceIn(0.25f, 4.0f) else base
         }
     }
 
-    val showingInvertedLabel = photo.isInverted && !isPeekingOriginal
+    val showingTransformed = photo.isInverted && !isPeekingOriginal
     val indicatorColor by animateColorAsState(
-        targetValue = if (showingInvertedLabel) StudioColors.AccentBlueSoft else StudioColors.TextSecondary,
+        targetValue = if (showingTransformed) StudioColors.AccentBlueSoft else StudioColors.TextSecondary,
         animationSpec = tween(durationMillis = 180),
         label = "status_indicator_color"
     )
@@ -576,7 +723,6 @@ private fun FittedPhotoStage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Outside top header row aligned precisely to the photo's edges
             Row(
                 modifier = Modifier
                     .width(photoW)
@@ -585,15 +731,13 @@ private fun FittedPhotoStage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Clean Inverted/Original label — blue when Inverted, no dot, no outline
                 Text(
-                    text = if (showingInvertedLabel) "Inverted" else "Original",
+                    text = if (showingTransformed) photo.transform.displayLabel else "Original",
                     style = MaterialTheme.typography.titleSmall,
                     color = indicatorColor,
                     fontWeight = FontWeight.SemiBold
                 )
 
-                // Resolution only (no file type)
                 photo.resolutionLabel?.let { resolution ->
                     Text(
                         text = resolution,
@@ -603,11 +747,12 @@ private fun FittedPhotoStage(
                 }
             }
 
-            // Photo frame — hold to peek original un-inverted photo
             FlipCardPhoto(
                 uri = photo.uri,
-                isInverted = photo.isInverted,
+                transformOp = photo.transform,
                 peekOriginal = isPeekingOriginal,
+                splitCompareEnabled = splitCompareEnabled,
+                zoomEnabled = true,
                 contentDescription = photo.displayName,
                 contentScale = ContentScale.Crop,
                 shape = RoundedCornerShape(20.dp),
@@ -619,8 +764,8 @@ private fun FittedPhotoStage(
                 modifier = Modifier
                     .width(photoW)
                     .height(photoH)
-                    .pointerInput(photo.uri, photo.isInverted) {
-                        if (photo.isInverted) {
+                    .pointerInput(photo.uri, photo.transform, splitCompareEnabled) {
+                        if (photo.isInverted && !splitCompareEnabled) {
                             detectTapGestures(
                                 onPress = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -635,7 +780,6 @@ private fun FittedPhotoStage(
                         }
                     }
             ) {
-                // Inside top-right corner of the photo: file type badge with respectable spacing
                 if (fileTypeLabel != null) {
                     Box(
                         modifier = Modifier
@@ -847,8 +991,8 @@ private fun BatchPhotoStudio(
                             enabled = !uiState.isSavingAny,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = StudioColors.AccentWhite,
-                                contentColor = StudioColors.Background
+                                containerColor = StudioColors.PrimaryButtonBg,
+                                contentColor = StudioColors.PrimaryButtonFg
                             ),
                             contentPadding = PaddingValues(vertical = 16.dp),
                             modifier = Modifier
@@ -911,6 +1055,7 @@ private fun StudioOverflowMenu(
             border = BorderStroke(1.dp, StudioColors.Border)
         ) {
             DropdownMenuItem(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 text = { Text("Add Photos", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
@@ -926,7 +1071,8 @@ private fun StudioOverflowMenu(
                 }
             )
             DropdownMenuItem(
-                text = { Text("Inverted Album", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                text = { Text("Album", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
                         imageVector = PhosphorIcons.Regular.Images,
@@ -941,6 +1087,7 @@ private fun StudioOverflowMenu(
                 }
             )
             DropdownMenuItem(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 text = { Text("Settings", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
@@ -985,7 +1132,7 @@ private fun BatchPhotoTile(
     ) {
         FlipCardPhoto(
             uri = photo.uri,
-            isInverted = photo.isInverted,
+            transformOp = photo.transform,
             contentDescription = photo.displayName,
             contentScale = ContentScale.Crop,
             shape = tileShape,
@@ -1084,7 +1231,7 @@ private fun BatchPhotoTile(
                     }
                     else -> {
                         Text(
-                            text = if (photo.isInverted) "Inverted" else "Original",
+                            text = photo.transform.displayLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (photo.isInverted) StudioColors.AccentBlueSoft else Color.White.copy(alpha = 0.85f),
                             modifier = Modifier
@@ -1145,10 +1292,15 @@ private fun BatchPhotoTile(
 private fun InspectPhotoOverlay(
     photo: PhotoItem,
     onDismiss: () -> Unit,
-    onToggleInvert: () -> Unit,
+    onApplyTransform: (JpegTransformOp) -> Unit,
+    onReset: () -> Unit,
     onSave: () -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
+    var splitCompareEnabled by remember(photo.uri) { mutableStateOf(false) }
+    if (!photo.isInverted && splitCompareEnabled) {
+        splitCompareEnabled = false
+    }
 
     Column(
         modifier = Modifier
@@ -1175,16 +1327,32 @@ private fun InspectPhotoOverlay(
 
         FittedPhotoStage(
             photo = photo,
+            splitCompareEnabled = splitCompareEnabled,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
+        )
+
+        TransformToolBar(
+            isTransformed = photo.isInverted,
+            splitCompareEnabled = splitCompareEnabled,
+            enabled = !photo.isSaving,
+            onFlipH = { onApplyTransform(JpegTransformOp.HFLIP) },
+            onFlipV = { onApplyTransform(JpegTransformOp.VFLIP) },
+            onRotate90 = { onApplyTransform(JpegTransformOp.ROT90) },
+            onToggleSplit = { splitCompareEnabled = !splitCompareEnabled },
+            onReset = onReset,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 6.dp)
         )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 6.dp, bottom = 18.dp)
         ) {
             AnimatedContent(
                 targetState = photo.isInverted,
@@ -1196,11 +1364,11 @@ private fun InspectPhotoOverlay(
             ) { inverted ->
                 if (!inverted) {
                     Button(
-                        onClick = onToggleInvert,
+                        onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.AccentWhite,
-                            contentColor = StudioColors.Background
+                            containerColor = StudioColors.PrimaryButtonBg,
+                            contentColor = StudioColors.PrimaryButtonFg
                         ),
                         contentPadding = PaddingValues(vertical = 16.dp),
                         modifier = Modifier

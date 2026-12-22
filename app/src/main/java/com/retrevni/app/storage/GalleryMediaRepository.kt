@@ -50,11 +50,13 @@ class GalleryMediaRepository(private val context: Context) {
     )
 
     /**
-     * Loads only photos inverted and saved by Retrevni in Pictures/Retrevni/.
+     * Loads photos saved by Retrevni in Pictures/<albumName>/.
      */
-    suspend fun loadRetrevniAlbumPhotos(): List<DevicePhoto> = queryPhotos(
+    suspend fun loadRetrevniAlbumPhotos(
+        albumName: String = GallerySaver.DEFAULT_ALBUM_NAME,
+    ): List<DevicePhoto> = queryPhotos(
         selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?",
-        selectionArgs = arrayOf(GallerySaver.ALBUM_NAME)
+        selectionArgs = arrayOf(RetrevniPrefsRepository.sanitizeFolderName(albumName))
     )
 
     private suspend fun queryPhotos(

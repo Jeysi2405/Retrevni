@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -167,17 +168,21 @@ fun InAppPhotoPickerDialog(
                         expanded = albumMenuExpanded,
                         onDismissRequest = { albumMenuExpanded = false },
                         containerColor = StudioColors.SurfaceElevated,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(1.dp, StudioColors.Border),
-                        modifier = Modifier.heightIn(max = 360.dp)
+                        modifier = Modifier
+                            .widthIn(min = 220.dp)
+                            .heightIn(max = 380.dp)
+                            .padding(vertical = 6.dp)
                     ) {
                         buckets.forEach { bucket ->
                             val isCurrent = bucket.name == activeBucket
                             DropdownMenuItem(
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                                 text = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
                                             text = bucket.name,
@@ -274,7 +279,7 @@ fun InAppPhotoPickerDialog(
                     Icon(
                         imageVector = PhosphorIcons.Fill.Images,
                         contentDescription = null,
-                        tint = StudioColors.AccentWhite,
+                        tint = StudioColors.TextPrimary,
                         modifier = Modifier.size(44.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -289,8 +294,8 @@ fun InAppPhotoPickerDialog(
                         onClick = onRequestAccess,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.AccentWhite,
-                            contentColor = StudioColors.Background
+                            containerColor = StudioColors.PrimaryButtonBg,
+                            contentColor = StudioColors.PrimaryButtonFg
                         ),
                         contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -308,7 +313,7 @@ fun InAppPhotoPickerDialog(
                 when {
                     isLoading && devicePhotos.isEmpty() -> {
                         CircularProgressIndicator(
-                            color = StudioColors.AccentWhite,
+                            color = StudioColors.TextPrimary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.align(Alignment.Center)
                         )

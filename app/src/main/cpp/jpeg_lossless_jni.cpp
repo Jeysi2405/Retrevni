@@ -31,7 +31,8 @@ Java_com_retrevni_app_engine_NativeJpegTransformer_nativeTransform(
         JNIEnv* env,
         jobject /* thiz */,
         jbyteArray inputBytes,
-        jint opCode) {
+        jint opCode,
+        jboolean stripMetadata) {
     if (inputBytes == nullptr) {
         return nullptr;
     }
@@ -63,9 +64,8 @@ Java_com_retrevni_app_engine_NativeJpegTransformer_nativeTransform(
     std::memset(&xform, 0, sizeof(tjtransform));
     xform.op = tjOp;
     // TJXOPT_PERFECT guarantees 0% quality loss and 0 cropped pixels.
-    // If image dimensions aren't aligned to MCU boundaries, tj3Transform fails
-    // cleanly so the Kotlin layer falls back to 100% lossless PNG encoding.
-    xform.options = TJXOPT_PERFECT;
+    // TJXOPT_COPYNONE strips all EXIF, GPS, and camera APP markers when requested.
+    xform.options = TJXOPT_PERFECT | (stripMetadata == JNI_TRUE ? TJXOPT_COPYNONE : 0);
 
     unsigned char* dstBufs[1] = { nullptr };
     size_t dstSizes[1] = { 0 };

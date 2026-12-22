@@ -64,6 +64,9 @@ fun LightningProgressBar(
         label = "lightning_pulse"
     )
 
+    val trackColor = StudioColors.Border
+    val softBlue = StudioColors.AccentBlueSoft
+
     Canvas(
         modifier = modifier
             .fillMaxWidth()
@@ -77,7 +80,7 @@ fun LightningProgressBar(
         // Subtle dark inactive track (no end dot)
         if (activeEndX < size.width - pad) {
             drawLine(
-                color = StudioColors.Border,
+                color = trackColor,
                 start = Offset(activeEndX, centerY),
                 end = Offset(size.width - pad, centerY),
                 strokeWidth = 2.5.dp.toPx(),
@@ -142,7 +145,7 @@ fun LightningProgressBar(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         StudioColors.AccentBlue,
-                        StudioColors.AccentBlueSoft,
+                        softBlue,
                         Color.White.copy(alpha = 0.95f)
                     ),
                     startX = pad,
@@ -158,7 +161,7 @@ fun LightningProgressBar(
             // 3. Thin secondary fork arcs
             drawPath(
                 path = branchPath,
-                color = StudioColors.AccentBlueSoft.copy(alpha = 0.55f * pulse),
+                color = softBlue.copy(alpha = 0.55f * pulse),
                 style = Stroke(
                     width = 1.4.dp.toPx(),
                     cap = StrokeCap.Round,

@@ -7,43 +7,67 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.regular.ArrowsLeftRight
+import com.retrevni.app.engine.JpegTransformOp
+import com.retrevni.app.engine.OrientationMath
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val INVERT_DURATION_MS = 500
 private val CrispEase = CubicBezierEasing(0.22f, 0.0f, 0.18f, 1.0f)
 
-/**
- * Pure black-and-white halftone dot-matrix AGSL shader (zero RGB color tint).
- */
 private const val BW_DOT_MATRIX_AGSL = """
 uniform float2 iResolution;
 uniform float iProgress;
@@ -59,7 +83,6 @@ float dotMask(float2 pos, float dotRadius) {
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
 
-    // Rotate 45 degrees for crisp diagonal black-and-white dot lattice
     float c = 0.70710678;
     float s = 0.70710678;
     float2 rotCoord = float2(
@@ -68,7 +91,6 @@ half4 main(float2 fragCoord) {
     );
     float2 grid = rotCoord / max(iSpacing, 4.0);
 
-    // Clean diagonal white highlight wave sweeping across pure black backing
     float diag = uv.x * 0.72 + uv.y * 0.68;
     float waveCenter = -0.30 + iProgress * 1.65;
     float band = exp(-pow((diag - waveCenter) * 2.6, 2.0));
@@ -77,7 +99,6 @@ half4 main(float2 fragCoord) {
     float vignette = clamp(1.0 - dot(centered, centered) * 0.36, 0.14, 1.0);
     float light = clamp((0.18 + 0.82 * band) * vignette, 0.0, 1.0);
 
-    // Pure monochrome white dot mask
     float radius = mix(0.22, 0.41, light);
     float dotVal = dotMask(grid, radius);
 
@@ -88,16 +109,21 @@ half4 main(float2 fragCoord) {
 """
 
 /**
- * 0.5-second pure black-and-white dot-matrix reveal strictly bounded to the photo frame.
- * Supports instant [peekOriginal] toggle when the user presses and holds to compare.
+ * Photo-bounded lossless transform preview supporting:
+ * - Pure black-and-white 0.5s dot-matrix transition across all 8 D4 symmetries
+ * - Instant [peekOriginal] on hold
+ * - Optional interactive Split-Slider Before/After Loupe
+ * - Optional 2-finger Pinch-to-Zoom & Pan
  */
 @Composable
 fun FlipCardPhoto(
     uri: Uri,
-    isInverted: Boolean,
+    transformOp: JpegTransformOp,
     contentDescription: String?,
     modifier: Modifier = Modifier,
     peekOriginal: Boolean = false,
+    splitCompareEnabled: Boolean = false,
+    zoomEnabled: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     shape: Shape = RoundedCornerShape(20.dp),
     onIntrinsicSizeResolved: ((width: Int, height: Int) -> Unit)? = null,
@@ -106,11 +132,15 @@ fun FlipCardPhoto(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    var displayedInverted by remember(uri) { mutableStateOf(isInverted) }
+    var displayedOp by remember(uri) { mutableStateOf(transformOp) }
     val progress = remember(uri) { Animatable(0f) }
 
-    LaunchedEffect(isInverted) {
-        if (isInverted == displayedInverted) return@LaunchedEffect
+    var splitFraction by remember(uri, splitCompareEnabled) { mutableFloatStateOf(0.5f) }
+    var zoomScale by remember(uri, transformOp) { mutableFloatStateOf(1f) }
+    var panOffset by remember(uri, transformOp) { mutableStateOf(Offset.Zero) }
+
+    LaunchedEffect(transformOp) {
+        if (transformOp == displayedOp) return@LaunchedEffect
 
         progress.snapTo(0f)
         progress.animateTo(
@@ -118,7 +148,7 @@ fun FlipCardPhoto(
             animationSpec = tween(durationMillis = INVERT_DURATION_MS / 2, easing = CrispEase)
         )
 
-        displayedInverted = isInverted
+        displayedOp = transformOp
 
         progress.animateTo(
             targetValue = 1f,
@@ -131,46 +161,174 @@ fun FlipCardPhoto(
     val veilAlpha = if (p <= 0f || p >= 1f) 0f else sin(p * PI).toFloat().coerceIn(0f, 1f)
     val blurRadiusDp = (10f * veilAlpha).dp
     val dotSpacingPx = with(density) { 4.8.dp.toPx() }
-    val effectiveInverted = displayedInverted && !peekOriginal
 
-    Box(
-        modifier = modifier.clip(shape)
-    ) {
-        val imageModifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                scaleX = if (effectiveInverted) -1f else 1f
-            }
+    val effectiveOp = if (peekOriginal) JpegTransformOp.NONE else displayedOp
+    val showSplit = splitCompareEnabled && !peekOriginal && displayedOp != JpegTransformOp.NONE
+
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(shape)
             .then(
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
-                    Modifier.blur(
-                        radius = blurRadiusDp,
-                        edgeTreatment = BlurredEdgeTreatment.Rectangle
-                    )
+                if (zoomEnabled && !showSplit) {
+                    Modifier.pointerInput(uri, transformOp) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val event = awaitPointerEvent()
+                                val pointerCount = event.changes.count { it.pressed }
+                                if (pointerCount >= 2 || zoomScale > 1.01f) {
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                                    val maxX = (size.width * (nextZoom - 1f)) / 2f
+                                    val maxY = (size.height * (nextZoom - 1f)) / 2f
+                                    val nextPan = if (nextZoom <= 1.01f) {
+                                        Offset.Zero
+                                    } else {
+                                        Offset(
+                                            x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
+                                            y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
+                                        )
+                                    }
+                                    zoomScale = nextZoom
+                                    panOffset = nextPan
+                                    if (pointerCount >= 2 || nextZoom > 1.01f) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    }
                 } else {
                     Modifier
                 }
             )
+    ) {
+        val boxW = maxWidth
+        val boxH = maxHeight
+        val boxWPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
 
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(uri)
-                .crossfade(100)
-                .build(),
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            onSuccess = { success ->
-                val intrinsic = success.painter.intrinsicSize
-                if (intrinsic.width > 0f && intrinsic.height > 0f) {
-                    onIntrinsicSizeResolved?.invoke(
-                        intrinsic.width.toInt(),
-                        intrinsic.height.toInt()
+        val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
+            Modifier.blur(radius = blurRadiusDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+        } else {
+            Modifier
+        }
+
+        val zoomModifier = Modifier.graphicsLayer {
+            scaleX = zoomScale
+            scaleY = zoomScale
+            translationX = panOffset.x
+            translationY = panOffset.y
+        }
+
+        if (showSplit) {
+            // Left side: Original photo (clipped to 0..splitFraction)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        clipRect(right = size.width * splitFraction) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(uri)
+                        .crossfade(100)
+                        .build(),
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            // Right side: Transformed photo (clipped to splitFraction..1)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        clipRect(left = size.width * splitFraction) {
+                            this@drawWithContent.drawContent()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                TransformedAsyncPhoto(
+                    uri = uri,
+                    op = displayedOp,
+                    boxW = boxW,
+                    boxH = boxH,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    extraModifier = blurModifier,
+                    onIntrinsicSizeResolved = onIntrinsicSizeResolved
+                )
+            }
+
+            // Interactive vertical split handle
+            val dividerX = (boxWPx * splitFraction).roundToInt()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(uri, showSplit) {
+                        detectHorizontalDragGestures { change, dragAmount ->
+                            change.consume()
+                            splitFraction = (splitFraction + dragAmount / boxWPx).coerceIn(0.06f, 0.94f)
+                        }
+                    }
+            ) {
+                // Crisp vertical white divider line
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dividerX - 1, 0) }
+                        .width(2.dp)
+                        .fillMaxHeight()
+                        .background(Color.White.copy(alpha = 0.92f))
+                )
+
+                // Sleek circular drag knob centered on the split axis
+                val handleHalfPx = with(density) { 18.dp.roundToPx() }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset { IntOffset(dividerX - handleHalfPx, 0) }
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.72f))
+                        .border(1.5.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons.Regular.ArrowsLeftRight,
+                        contentDescription = "Compare",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
                 }
-            },
-            modifier = imageModifier
-        )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(zoomModifier),
+                contentAlignment = Alignment.Center
+            ) {
+                TransformedAsyncPhoto(
+                    uri = uri,
+                    op = effectiveOp,
+                    boxW = boxW,
+                    boxH = boxH,
+                    contentDescription = contentDescription,
+                    contentScale = contentScale,
+                    extraModifier = blurModifier,
+                    onIntrinsicSizeResolved = onIntrinsicSizeResolved
+                )
+            }
+        }
 
+        // Pure black-and-white halftone dot-matrix sweep overlay
         if (veilAlpha > 0.005f) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val shader = remember { RuntimeShader(BW_DOT_MATRIX_AGSL) }
@@ -215,4 +373,49 @@ fun FlipCardPhoto(
 
         overlayContent?.invoke(this)
     }
+}
+
+@Composable
+private fun TransformedAsyncPhoto(
+    uri: Uri,
+    op: JpegTransformOp,
+    boxW: androidx.compose.ui.unit.Dp,
+    boxH: androidx.compose.ui.unit.Dp,
+    contentDescription: String?,
+    contentScale: ContentScale,
+    extraModifier: Modifier,
+    onIntrinsicSizeResolved: ((width: Int, height: Int) -> Unit)?,
+) {
+    val context = LocalContext.current
+    val layer = OrientationMath.toLayerTransform(op)
+    val layoutModifier = if (op.swapsDimensions) {
+        Modifier.requiredSize(width = boxH, height = boxW)
+    } else {
+        Modifier.fillMaxSize()
+    }
+
+    AsyncImage(
+        model = ImageRequest.Builder(context)
+            .data(uri)
+            .crossfade(100)
+            .build(),
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        onSuccess = { success ->
+            val intrinsic = success.painter.intrinsicSize
+            if (intrinsic.width > 0f && intrinsic.height > 0f) {
+                onIntrinsicSizeResolved?.invoke(
+                    intrinsic.width.toInt(),
+                    intrinsic.height.toInt()
+                )
+            }
+        },
+        modifier = layoutModifier
+            .graphicsLayer {
+                scaleX = layer.scaleX
+                scaleY = layer.scaleY
+                rotationZ = layer.rotationZ
+            }
+            .then(extraModifier)
+    )
 }

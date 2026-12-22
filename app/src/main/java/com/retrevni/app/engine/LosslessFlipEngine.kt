@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
+import com.retrevni.app.storage.FilenameFormat
 import com.retrevni.app.storage.GallerySaver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -33,9 +34,15 @@ data class FlipSaveResult(
     val elapsedMs: Long,
 )
 
+data class SaveOptions(
+    val userTransform: JpegTransformOp = JpegTransformOp.HFLIP,
+    val stripExifMetadata: Boolean = false,
+    val outputFolderName: String = GallerySaver.DEFAULT_ALBUM_NAME,
+    val filenameFormat: FilenameFormat = FilenameFormat.SUFFIX_INVERTED,
+)
+
 class LosslessFlipEngine(private val context: Context) {
 
-    // Bounded concurrency keeps memory flat even on 500+ high-res photo batches.
     private val exportSemaphore = Semaphore(permits = 3)
 
     suspend fun inspectPhoto(uri: Uri): PhotoMetadata = withContext(Dispatchers.IO) {
@@ -77,62 +84,66 @@ class LosslessFlipEngine(private val context: Context) {
     }
 
     /**
-     * Performs a true lossless horizontal mirror flip on [uri] and saves a new copy
-     * into Pictures/Retrevni/, leaving the original file untouched.
+     * Performs a true lossless D4 transform (horizontal/vertical mirror, 90°/180°/270° rotate)
+     * with optional EXIF metadata stripping and custom folder/filename formatting.
      */
-    suspend fun flipAndSave(uri: Uri, displayNameHint: String? = null): FlipSaveResult =
-        withContext(Dispatchers.IO) {
-            exportSemaphore.withPermit {
-                val startMs = SystemClock.elapsedRealtime()
-                val resolver = context.contentResolver
-                val displayName = displayNameHint ?: queryDisplayName(uri) ?: "photo.jpg"
-                val mimeType = resolver.getType(uri)
+    suspend fun transformAndSave(
+        uri: Uri,
+        displayNameHint: String? = null,
+        saveOptions: SaveOptions = SaveOptions(),
+    ): FlipSaveResult = withContext(Dispatchers.IO) {
+        exportSemaphore.withPermit {
+            val startMs = SystemClock.elapsedRealtime()
+            val resolver = context.contentResolver
+            val displayName = displayNameHint ?: queryDisplayName(uri) ?: "photo.jpg"
+            val mimeType = resolver.getType(uri)
 
-                val sourceBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IOException("Unable to read selected photo")
+            val sourceBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IOException("Unable to read selected photo")
 
-                val detected = ImageFormatDetector.detect(sourceBytes, mimeType)
+            val detected = ImageFormatDetector.detect(sourceBytes, mimeType)
 
-                if (detected == DetectedImageFormat.JPEG) {
-                    val jpegResult = tryLosslessJpegFlip(sourceBytes, displayName, startMs)
-                    if (jpegResult != null) {
-                        return@withPermit jpegResult
-                    }
-                    // Rare odd-cropped JPEG not aligned to MCU boundary: preserve 100% quality
-                    // and 100% of edge pixels by encoding as lossless PNG.
-                    return@withPermit flipAndSavePixelLossless(
-                        uri = uri,
-                        sourceBytes = sourceBytes,
-                        displayName = displayName,
-                        targetFormat = DetectedImageFormat.PNG,
-                        startMs = startMs
-                    )
+            if (detected == DetectedImageFormat.JPEG) {
+                val jpegResult = tryLosslessJpegTransform(sourceBytes, displayName, saveOptions, startMs)
+                if (jpegResult != null) {
+                    return@withPermit jpegResult
                 }
-
-                val targetFormat = when (detected) {
-                    DetectedImageFormat.WEBP -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            DetectedImageFormat.WEBP
-                        } else {
-                            DetectedImageFormat.PNG
-                        }
-                    }
-                    else -> DetectedImageFormat.PNG
-                }
-
-                flipAndSavePixelLossless(
+                return@withPermit transformAndSavePixelLossless(
                     uri = uri,
                     sourceBytes = sourceBytes,
                     displayName = displayName,
-                    targetFormat = targetFormat,
+                    targetFormat = DetectedImageFormat.PNG,
+                    saveOptions = saveOptions,
                     startMs = startMs
                 )
             }
-        }
 
-    private fun tryLosslessJpegFlip(
+            val targetFormat = when (detected) {
+                DetectedImageFormat.WEBP -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        DetectedImageFormat.WEBP
+                    } else {
+                        DetectedImageFormat.PNG
+                    }
+                }
+                else -> DetectedImageFormat.PNG
+            }
+
+            transformAndSavePixelLossless(
+                uri = uri,
+                sourceBytes = sourceBytes,
+                displayName = displayName,
+                targetFormat = targetFormat,
+                saveOptions = saveOptions,
+                startMs = startMs
+            )
+        }
+    }
+
+    private fun tryLosslessJpegTransform(
         sourceBytes: ByteArray,
         displayName: String,
+        saveOptions: SaveOptions,
         startMs: Long,
     ): FlipSaveResult? {
         if (!NativeJpegTransformer.isAvailable()) return null
@@ -144,41 +155,55 @@ class LosslessFlipEngine(private val context: Context) {
             )
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-        val op = OrientationMath.jpegOpForHorizontalFlip(exifOrientation)
-        val transformedBytes = NativeJpegTransformer.transformLossless(sourceBytes, op)
-            ?: return null
+        val op = OrientationMath.jpegOpForUserTransform(exifOrientation, saveOptions.userTransform)
+        val transformedBytes = NativeJpegTransformer.transformLossless(
+            jpegBytes = sourceBytes,
+            op = op,
+            stripMetadata = saveOptions.stripExifMetadata
+        ) ?: return null
 
         val tempFile = File.createTempFile("retrevni_jpeg_", ".jpg", context.cacheDir)
         try {
             tempFile.writeBytes(transformedBytes)
 
-            // Normalize EXIF orientation to NORMAL since the DCT coefficients are now
-            // permanently upright and horizontally mirrored.
-            runCatching {
-                val exif = ExifInterface(tempFile)
-                exif.setAttribute(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL.toString()
-                )
-                if (op.swapsDimensions) {
-                    val oldW = exif.getAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION)
-                    val oldH = exif.getAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION)
-                    if (oldW != null && oldH != null) {
-                        exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, oldH)
-                        exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, oldW)
+            // Only update EXIF orientation when metadata is preserved.
+            // When stripExifMetadata is enabled, TJXOPT_COPYNONE already stripped all APP/EXIF segments.
+            if (!saveOptions.stripExifMetadata) {
+                runCatching {
+                    val exif = ExifInterface(tempFile)
+                    exif.setAttribute(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL.toString()
+                    )
+                    if (op.swapsDimensions) {
+                        val oldW = exif.getAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION)
+                        val oldH = exif.getAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION)
+                        if (oldW != null && oldH != null) {
+                            exif.setAttribute(ExifInterface.TAG_PIXEL_X_DIMENSION, oldH)
+                            exif.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, oldW)
+                        }
+                        val imgW = exif.getAttribute(ExifInterface.TAG_IMAGE_WIDTH)
+                        val imgH = exif.getAttribute(ExifInterface.TAG_IMAGE_LENGTH)
+                        if (imgW != null && imgH != null) {
+                            exif.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, imgH)
+                            exif.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, imgW)
+                        }
                     }
-                    val imgW = exif.getAttribute(ExifInterface.TAG_IMAGE_WIDTH)
-                    val imgH = exif.getAttribute(ExifInterface.TAG_IMAGE_LENGTH)
-                    if (imgW != null && imgH != null) {
-                        exif.setAttribute(ExifInterface.TAG_IMAGE_WIDTH, imgH)
-                        exif.setAttribute(ExifInterface.TAG_IMAGE_LENGTH, imgW)
-                    }
+                    exif.saveAttributes()
                 }
-                exif.saveAttributes()
             }
 
-            val outputName = OutputNaming.buildInvertedFileName(displayName, "jpg")
-            val savedUri = GallerySaver.saveImage(context, outputName, "image/jpeg") { out ->
+            val outputName = OutputNaming.buildOutputFileName(
+                sourceDisplayName = displayName,
+                targetExtension = "jpg",
+                format = saveOptions.filenameFormat
+            )
+            val savedUri = GallerySaver.saveImage(
+                context = context,
+                displayName = outputName,
+                mimeType = "image/jpeg",
+                albumName = saveOptions.outputFolderName
+            ) { out ->
                 tempFile.inputStream().use { input -> input.copyTo(out) }
             }
 
@@ -193,30 +218,38 @@ class LosslessFlipEngine(private val context: Context) {
         }
     }
 
-    private fun flipAndSavePixelLossless(
+    private fun transformAndSavePixelLossless(
         uri: Uri,
         sourceBytes: ByteArray,
         displayName: String,
         targetFormat: DetectedImageFormat,
+        saveOptions: SaveOptions,
         startMs: Long,
     ): FlipSaveResult {
         var decoded: Bitmap? = null
-        var flipped: Bitmap? = null
+        var transformed: Bitmap? = null
         try {
             decoded = decodeFullResolutionUpright(uri, sourceBytes)
-            val flipMatrix = Matrix().apply { postScale(-1f, 1f) }
-            // filter = false guarantees exact 1:1 pixel mirroring with zero interpolation blur
-            flipped = Bitmap.createBitmap(
-                decoded,
-                0,
-                0,
-                decoded.width,
-                decoded.height,
-                flipMatrix,
-                false
-            )
+            val matrix = opToMatrix(saveOptions.userTransform)
+            transformed = if (matrix != null) {
+                Bitmap.createBitmap(
+                    decoded,
+                    0,
+                    0,
+                    decoded.width,
+                    decoded.height,
+                    matrix,
+                    false
+                )
+            } else {
+                decoded
+            }
 
-            val outputName = OutputNaming.buildInvertedFileName(displayName, targetFormat.extension)
+            val outputName = OutputNaming.buildOutputFileName(
+                sourceDisplayName = displayName,
+                targetExtension = targetFormat.extension,
+                format = saveOptions.filenameFormat
+            )
             val compressFormat = if (
                 targetFormat == DetectedImageFormat.WEBP &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -226,8 +259,13 @@ class LosslessFlipEngine(private val context: Context) {
                 Bitmap.CompressFormat.PNG
             }
 
-            val savedUri = GallerySaver.saveImage(context, outputName, targetFormat.mimeType) { out ->
-                val ok = flipped.compress(compressFormat, 100, out)
+            val savedUri = GallerySaver.saveImage(
+                context = context,
+                displayName = outputName,
+                mimeType = targetFormat.mimeType,
+                albumName = saveOptions.outputFolderName
+            ) { out ->
+                val ok = transformed.compress(compressFormat, 100, out)
                 if (!ok) {
                     throw IOException("Lossless bitmap encoding failed for $outputName")
                 }
@@ -240,8 +278,8 @@ class LosslessFlipEngine(private val context: Context) {
                 elapsedMs = (SystemClock.elapsedRealtime() - startMs).coerceAtLeast(1L)
             )
         } finally {
-            if (flipped != null && flipped !== decoded) {
-                flipped.recycle()
+            if (transformed != null && transformed !== decoded) {
+                transformed.recycle()
             }
             decoded?.recycle()
         }
@@ -270,7 +308,7 @@ class LosslessFlipEngine(private val context: Context) {
             )
         }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
-        val matrix = exifToMatrix(exifOrientation) ?: return raw
+        val matrix = opToMatrix(OrientationMath.exifToOp(exifOrientation)) ?: return raw
         val upright = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, false)
         if (upright !== raw) {
             raw.recycle()
@@ -278,21 +316,17 @@ class LosslessFlipEngine(private val context: Context) {
         return upright
     }
 
-    private fun exifToMatrix(orientation: Int): Matrix? = when (orientation) {
-        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
-        ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
-        ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
-        ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
-            postRotate(90f)
-            postScale(-1f, 1f)
+    private fun opToMatrix(op: JpegTransformOp): Matrix? {
+        if (op == JpegTransformOp.NONE) return null
+        val layer = OrientationMath.toLayerTransform(op)
+        return Matrix().apply {
+            if (layer.scaleX != 1f || layer.scaleY != 1f) {
+                postScale(layer.scaleX, layer.scaleY)
+            }
+            if (layer.rotationZ != 0f) {
+                postRotate(layer.rotationZ)
+            }
         }
-        ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
-        ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
-            postRotate(270f)
-            postScale(-1f, 1f)
-        }
-        ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
-        else -> null
     }
 
     private fun queryDisplayName(uri: Uri): String? {
