@@ -143,11 +143,11 @@ fun InAppPhotoPickerDialog(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(CircleShape)
                             .background(StudioColors.Surface)
-                            .border(1.dp, StudioColors.Border, RoundedCornerShape(12.dp))
+                            .border(1.dp, StudioColors.Border, CircleShape)
                             .clickable(enabled = buckets.isNotEmpty()) { albumMenuExpanded = true }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = "${activeBucketInfo.name} (${activeBucketInfo.count})",
@@ -307,7 +307,7 @@ fun InAppPhotoPickerDialog(
                     Spacer(modifier = Modifier.height(22.dp))
                     Button(
                         onClick = onRequestAccess,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StudioColors.AccentWhite,
                             contentColor = StudioColors.Background
@@ -453,7 +453,7 @@ fun InAppPhotoPickerDialog(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     border = BorderStroke(1.dp, StudioColors.Border),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = StudioColors.TextPrimary
@@ -467,7 +467,7 @@ fun InAppPhotoPickerDialog(
                 Button(
                     onClick = { onConfirmSelection(selectedUris.toList()) },
                     enabled = selectedUris.isNotEmpty(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = StudioColors.AccentWhite,
                         contentColor = StudioColors.Background,

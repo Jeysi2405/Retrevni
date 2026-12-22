@@ -50,7 +50,6 @@ import java.util.Locale
 
 @Composable
 fun SettingsUpdateDialog(
-    currentVersion: String,
     updateState: UpdateUiState,
     onCheckUpdates: () -> Unit,
     onDownloadAndInstall: () -> Unit,
@@ -72,26 +71,18 @@ fun SettingsUpdateDialog(
                 .border(1.dp, StudioColors.Border, RoundedCornerShape(24.dp))
                 .padding(20.dp)
         ) {
-            // Header
+            // Simple header: Settings label only (no logo, no version subtitle) + Close
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RetrevniLogo(size = 34.dp, withTileFrame = false)
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Settings",
-                        color = StudioColors.TextPrimary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "v$currentVersion",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 12.sp
-                    )
-                }
+                Text(
+                    text = "Settings",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(
                     onClick = onDismiss,
                     enabled = updateState !is UpdateUiState.Downloading
@@ -104,63 +95,38 @@ fun SettingsUpdateDialog(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Updates — directly inside Settings (no nested inner card)
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.SystemUpdate,
-                        contentDescription = null,
-                        tint = StudioColors.AccentWhite,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "App Updates",
-                        color = StudioColors.TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
+            // App Updates row — status aligned to the right of "App Updates"
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "App Updates",
+                    color = StudioColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
 
                 when (updateState) {
-                    UpdateUiState.Idle -> {
-                        Button(
-                            onClick = onCheckUpdates,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = StudioColors.AccentWhite,
-                                contentColor = StudioColors.Background
-                            ),
-                            contentPadding = PaddingValues(vertical = 12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Check for Updates", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    UpdateUiState.Idle -> Unit
 
                     UpdateUiState.Checking -> {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 6.dp)
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(
                                 color = StudioColors.AccentWhite,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
+                                strokeWidth = 1.8.dp,
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Checking...",
+                                text = "Checking",
                                 color = StudioColors.TextSecondary,
-                                fontSize = 13.sp
+                                fontSize = 12.sp
                             )
                         }
                     }
@@ -171,149 +137,64 @@ fun SettingsUpdateDialog(
                                 imageVector = Icons.Rounded.CheckCircleOutline,
                                 contentDescription = null,
                                 tint = StudioColors.AccentMint,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = "Up to date · v$currentVersion",
+                                text = "Up to date",
                                 color = StudioColors.AccentMint,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        OutlinedButton(
-                            onClick = onCheckUpdates,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, StudioColors.Border),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = StudioColors.TextPrimary
-                            ),
-                            contentPadding = PaddingValues(vertical = 11.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Check Again", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
                     is UpdateUiState.UpdateAvailable -> {
-                        val release = updateState.release
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            if (updateState.release.apkSizeBytes > 0L) {
+                                Text(
+                                    text = formatMb(updateState.release.apkSizeBytes),
+                                    color = StudioColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
                                     .background(StudioColors.AccentMint.copy(alpha = 0.16f))
                                     .border(1.dp, StudioColors.AccentMint.copy(alpha = 0.5f), CircleShape)
-                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                                    .padding(horizontal = 9.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "v${release.versionName}",
+                                    text = "v${updateState.release.versionName}",
                                     color = StudioColors.AccentMint,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            if (release.apkSizeBytes > 0L) {
-                                Text(
-                                    text = formatMb(release.apkSizeBytes),
-                                    color = StudioColors.TextSecondary,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        if (release.releaseNotes.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = release.releaseNotes,
-                                color = StudioColors.TextSecondary,
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 160.dp)
-                                    .verticalScroll(rememberScrollState())
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Button(
-                            onClick = onDownloadAndInstall,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = StudioColors.AccentWhite,
-                                contentColor = StudioColors.Background
-                            ),
-                            contentPadding = PaddingValues(vertical = 13.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Update to v${release.versionName}",
-                                fontWeight = FontWeight.SemiBold
-                            )
                         }
                     }
 
                     is UpdateUiState.Downloading -> {
                         val percent = (updateState.progress * 100).toInt().coerceIn(0, 100)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Downloading v${updateState.release.versionName}",
-                                color = StudioColors.TextPrimary,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "$percent%",
-                                color = StudioColors.AccentMint,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LinearProgressIndicator(
-                            progress = { updateState.progress },
+                        Text(
+                            text = "$percent%",
                             color = StudioColors.AccentMint,
-                            trackColor = StudioColors.Surface,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape)
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
                     is UpdateUiState.ReadyToInstall -> {
                         Text(
-                            text = "v${updateState.release.versionName} Ready",
+                            text = "Ready",
                             color = StudioColors.AccentMint,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Button(
-                            onClick = { onInstallDownloaded(updateState.apkFile) },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = StudioColors.AccentMint,
-                                contentColor = StudioColors.Background
-                            ),
-                            contentPadding = PaddingValues(vertical = 13.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Install", fontWeight = FontWeight.SemiBold)
-                        }
                     }
 
                     is UpdateUiState.Error -> {
@@ -322,21 +203,134 @@ fun SettingsUpdateDialog(
                             color = StudioColors.Danger,
                             fontSize = 12.sp
                         )
+                    }
+                }
+            }
+
+            // Optional release notes / progress bar
+            when (updateState) {
+                is UpdateUiState.UpdateAvailable -> {
+                    if (updateState.release.releaseNotes.isNotBlank()) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = onCheckUpdates,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, StudioColors.Border),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = StudioColors.TextPrimary
-                            ),
-                            contentPadding = PaddingValues(vertical = 11.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Retry", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                        }
+                        Text(
+                            text = updateState.release.releaseNotes,
+                            color = StudioColors.TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 150.dp)
+                                .verticalScroll(rememberScrollState())
+                        )
+                    }
+                }
+                is UpdateUiState.Downloading -> {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        color = StudioColors.AccentMint,
+                        trackColor = StudioColors.SurfaceElevated,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                    )
+                }
+                else -> Unit
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Fully rounded action pill button
+            when (updateState) {
+                UpdateUiState.Idle, UpdateUiState.Checking -> {
+                    Button(
+                        onClick = onCheckUpdates,
+                        enabled = updateState !is UpdateUiState.Checking,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.AccentWhite,
+                            contentColor = StudioColors.Background
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Check for Updates", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                is UpdateUiState.UpToDate -> {
+                    OutlinedButton(
+                        onClick = onCheckUpdates,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = StudioColors.TextPrimary
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Check for Updates", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                is UpdateUiState.UpdateAvailable -> {
+                    Button(
+                        onClick = onDownloadAndInstall,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.AccentWhite,
+                            contentColor = StudioColors.Background
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Update to v${updateState.release.versionName}",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                is UpdateUiState.Downloading -> Unit
+
+                is UpdateUiState.ReadyToInstall -> {
+                    Button(
+                        onClick = { onInstallDownloaded(updateState.apkFile) },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.AccentMint,
+                            contentColor = StudioColors.Background
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Install", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                is UpdateUiState.Error -> {
+                    OutlinedButton(
+                        onClick = onCheckUpdates,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            contentColor = StudioColors.TextPrimary
+                        ),
+                        contentPadding = PaddingValues(vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Check for Updates", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             }

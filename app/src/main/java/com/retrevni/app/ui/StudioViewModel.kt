@@ -72,7 +72,6 @@ data class StudioUiState(
     val isAlbumOpen: Boolean = false,
     val albumPhotos: List<DevicePhoto> = emptyList(),
     val isLoadingAlbum: Boolean = false,
-    val saveCelebrationToken: Long = 0L,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
     val allInverted: Boolean get() = photos.isNotEmpty() && photos.all { it.isInverted }
@@ -176,7 +175,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val restIds = toChange.drop(cascadeLimit).map { it.id }.toSet()
 
             cascaded.forEachIndexed { index, item ->
-                if (index > 0) delay(55L)
+                if (index > 0) delay(22L)
                 _uiState.update { state ->
                     state.copy(
                         photos = state.photos.map { current ->
@@ -236,8 +235,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 isLoadingDevicePhotos = state.isLoadingDevicePhotos,
                 isAlbumOpen = state.isAlbumOpen,
                 albumPhotos = state.albumPhotos,
-                isLoadingAlbum = state.isLoadingAlbum,
-                saveCelebrationToken = state.saveCelebrationToken
+                isLoadingAlbum = state.isLoadingAlbum
             )
         }
     }
@@ -394,8 +392,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             bannerMessage = "Saved · ${saved.formatLabel} · ${saved.elapsedMs}ms",
-                            isBannerError = false,
-                            saveCelebrationToken = it.saveCelebrationToken + 1L
+                            isBannerError = false
                         )
                     }
                 },
@@ -466,8 +463,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     batchSaveProgress = null,
                     bannerMessage = message,
-                    isBannerError = failCount > 0 && okCount == 0,
-                    saveCelebrationToken = if (okCount > 0) it.saveCelebrationToken + 1L else it.saveCelebrationToken
+                    isBannerError = failCount > 0 && okCount == 0
                 )
             }
         }
