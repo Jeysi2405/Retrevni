@@ -10,9 +10,13 @@ import com.retrevni.app.engine.FlipSaveResult
 import com.retrevni.app.engine.LosslessFlipEngine
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.GalleryMediaRepository
+import com.retrevni.app.storage.GallerySaver
+import com.retrevni.app.storage.RecycleBinRepository
+import com.retrevni.app.storage.TrashedPhoto
 import com.retrevni.app.updater.GitHubAppUpdater
 import com.retrevni.app.updater.ReleaseInfo
 import com.retrevni.app.updater.VersionComparator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.UnknownHostException
 import java.util.concurrent.atomic.AtomicInteger
@@ -35,6 +40,7 @@ data class PhotoItem(
     val height: Int = 0,
     val format: DetectedImageFormat? = null,
     val isInverted: Boolean = false,
+    val isSelected: Boolean = true,
     val isSaving: Boolean = false,
     val savedResult: FlipSaveResult? = null,
     val errorMessage: String? = null,
@@ -71,18 +77,24 @@ data class StudioUiState(
     val isLoadingDevicePhotos: Boolean = false,
     val isAlbumOpen: Boolean = false,
     val albumPhotos: List<DevicePhoto> = emptyList(),
+    val trashedPhotos: List<TrashedPhoto> = emptyList(),
     val isLoadingAlbum: Boolean = false,
+    val albumBanner: String? = null,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
+    val selectedInvertedCount: Int get() = photos.count { it.isInverted && it.isSelected }
     val allInverted: Boolean get() = photos.isNotEmpty() && photos.all { it.isInverted }
+    val allInvertedSelected: Boolean get() = invertedCount > 0 && selectedInvertedCount == invertedCount
     val isSavingAny: Boolean get() = batchSaveProgress != null || photos.any { it.isSaving }
 }
 
 class StudioViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val engine = LosslessFlipEngine(application.applicationContext)
-    private val galleryRepo = GalleryMediaRepository(application.applicationContext)
-    val updater = GitHubAppUpdater(application.applicationContext)
+    private val appContext = application.applicationContext
+    private val engine = LosslessFlipEngine(appContext)
+    private val galleryRepo = GalleryMediaRepository(appContext)
+    private val recycleBinRepo = RecycleBinRepository(appContext)
+    val updater = GitHubAppUpdater(appContext)
     private val nextId = AtomicLong(1L)
 
     val currentVersionName: String = BuildConfig.VERSION_NAME
@@ -90,13 +102,22 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(StudioUiState())
     val uiState: StateFlow<StudioUiState> = _uiState.asStateFlow()
 
+    init {
+        // Auto-purge any recycle bin items older than 30 days on app startup.
+        viewModelScope.launch {
+            val trashed = runCatching { recycleBinRepo.loadAndPurgeExpired() }.getOrDefault(emptyList())
+            _uiState.update { it.copy(trashedPhotos = trashed) }
+        }
+    }
+
     fun addPhotos(uris: List<Uri>) {
         if (uris.isEmpty()) return
 
         val newItems = uris.map { uri ->
             PhotoItem(
                 id = nextId.getAndIncrement(),
-                uri = uri
+                uri = uri,
+                isSelected = true
             )
         }
 
@@ -108,9 +129,36 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
 
-        // Populate exact dimensions & format asynchronously without blocking UI.
+        inspectItemsAsync(newItems)
+    }
+
+    fun editAlbumPhotos(albumPhotos: List<DevicePhoto>) {
+        if (albumPhotos.isEmpty()) return
+        val newItems = albumPhotos.map { photo ->
+            PhotoItem(
+                id = nextId.getAndIncrement(),
+                uri = photo.uri,
+                displayName = photo.displayName,
+                width = photo.width,
+                height = photo.height,
+                isSelected = true
+            )
+        }
+        _uiState.update { state ->
+            state.copy(
+                photos = newItems,
+                inspectedPhotoId = null,
+                isAlbumOpen = false,
+                bannerMessage = null,
+                isBannerError = false
+            )
+        }
+        inspectItemsAsync(newItems)
+    }
+
+    private fun inspectItemsAsync(items: List<PhotoItem>) {
         viewModelScope.launch {
-            newItems.forEach { item ->
+            items.forEach { item ->
                 launch {
                     val meta = runCatching { engine.inspectPhoto(item.uri) }.getOrNull()
                     if (meta != null) {
@@ -144,6 +192,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         val nextInverted = !item.isInverted
                         item.copy(
                             isInverted = nextInverted,
+                            isSelected = true,
                             savedResult = if (nextInverted) item.savedResult else null,
                             errorMessage = null
                         )
@@ -157,32 +206,43 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun toggleInvertAll() {
+    fun togglePhotoSelection(photoId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                photos = state.photos.map { item ->
+                    if (item.id == photoId && item.isInverted) {
+                        item.copy(isSelected = !item.isSelected)
+                    } else {
+                        item
+                    }
+                }
+            )
+        }
+    }
+
+    fun invertAllRemaining() {
         val snapshot = _uiState.value.photos
         if (snapshot.isEmpty()) return
 
-        val targetInverted = !snapshot.all { it.isInverted }
-        val toChange = snapshot.filter { it.isInverted != targetInverted }
-        if (toChange.isEmpty()) return
+        val toInvert = snapshot.filter { !it.isInverted }
+        if (toInvert.isEmpty()) return
 
         _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
 
         viewModelScope.launch {
-            // Cascade first 12 visible tiles smoothly, then snap the rest immediately
-            // so even 500-photo batches finish flipping in under 400ms.
             val cascadeLimit = 12
-            val cascaded = toChange.take(cascadeLimit)
-            val restIds = toChange.drop(cascadeLimit).map { it.id }.toSet()
+            val cascaded = toInvert.take(cascadeLimit)
+            val restIds = toInvert.drop(cascadeLimit).map { it.id }.toSet()
 
             cascaded.forEachIndexed { index, item ->
-                if (index > 0) delay(22L)
+                if (index > 0) delay(18L)
                 _uiState.update { state ->
                     state.copy(
                         photos = state.photos.map { current ->
                             if (current.id == item.id) {
                                 current.copy(
-                                    isInverted = targetInverted,
-                                    savedResult = if (targetInverted) current.savedResult else null,
+                                    isInverted = true,
+                                    isSelected = true,
                                     errorMessage = null
                                 )
                             } else {
@@ -199,8 +259,63 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         photos = state.photos.map { current ->
                             if (current.id in restIds) {
                                 current.copy(
-                                    isInverted = targetInverted,
-                                    savedResult = if (targetInverted) current.savedResult else null,
+                                    isInverted = true,
+                                    isSelected = true,
+                                    errorMessage = null
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Reverts all currently selected inverted photos back to Original.
+     */
+    fun undoSelectedInverted() {
+        val toUndo = _uiState.value.photos.filter { it.isInverted && it.isSelected && !it.isSaving }
+        if (toUndo.isEmpty()) return
+
+        _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
+
+        viewModelScope.launch {
+            val cascadeLimit = 12
+            val cascaded = toUndo.take(cascadeLimit)
+            val restIds = toUndo.drop(cascadeLimit).map { it.id }.toSet()
+
+            cascaded.forEachIndexed { index, item ->
+                if (index > 0) delay(16L)
+                _uiState.update { state ->
+                    state.copy(
+                        photos = state.photos.map { current ->
+                            if (current.id == item.id) {
+                                current.copy(
+                                    isInverted = false,
+                                    isSelected = true,
+                                    savedResult = null,
+                                    errorMessage = null
+                                )
+                            } else {
+                                current
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (restIds.isNotEmpty()) {
+                _uiState.update { state ->
+                    state.copy(
+                        photos = state.photos.map { current ->
+                            if (current.id in restIds) {
+                                current.copy(
+                                    isInverted = false,
+                                    isSelected = true,
+                                    savedResult = null,
                                     errorMessage = null
                                 )
                             } else {
@@ -235,30 +350,123 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 isLoadingDevicePhotos = state.isLoadingDevicePhotos,
                 isAlbumOpen = state.isAlbumOpen,
                 albumPhotos = state.albumPhotos,
+                trashedPhotos = state.trashedPhotos,
                 isLoadingAlbum = state.isLoadingAlbum
             )
         }
     }
 
     fun openAlbum() {
-        _uiState.update { it.copy(isAlbumOpen = true) }
+        _uiState.update { it.copy(isAlbumOpen = true, albumBanner = null) }
         refreshAlbumPhotos()
     }
 
     fun closeAlbum() {
-        _uiState.update { it.copy(isAlbumOpen = false) }
+        _uiState.update { it.copy(isAlbumOpen = false, albumBanner = null) }
     }
 
     fun refreshAlbumPhotos() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingAlbum = true) }
-            val loaded = runCatching { galleryRepo.loadRetrevniAlbumPhotos() }.getOrDefault(emptyList())
+            val loadedAlbum = runCatching { galleryRepo.loadRetrevniAlbumPhotos() }.getOrDefault(emptyList())
+            val loadedBin = runCatching { recycleBinRepo.loadAndPurgeExpired() }.getOrDefault(emptyList())
             _uiState.update {
                 it.copy(
-                    albumPhotos = loaded,
+                    albumPhotos = loadedAlbum,
+                    trashedPhotos = loadedBin,
                     isLoadingAlbum = false
                 )
             }
+        }
+    }
+
+    fun saveAlbumPhotosCopy(selected: List<DevicePhoto>) {
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val savedCount = withContext(Dispatchers.IO) {
+                var count = 0
+                for (photo in selected) {
+                    val ok = runCatching {
+                        val mime = appContext.contentResolver.getType(photo.uri) ?: "image/jpeg"
+                        val dot = photo.displayName.lastIndexOf('.')
+                        val base = if (dot > 0) photo.displayName.substring(0, dot) else photo.displayName
+                        val ext = if (dot > 0) photo.displayName.substring(dot) else ".jpg"
+                        val copyName = "${base}_copy$ext"
+                        GallerySaver.saveImage(appContext, copyName, mime) { out ->
+                            appContext.contentResolver.openInputStream(photo.uri)?.use { input ->
+                                input.copyTo(out)
+                            }
+                        }
+                        true
+                    }.getOrDefault(false)
+                    if (ok) count++
+                }
+                count
+            }
+            refreshAlbumPhotos()
+            _uiState.update { it.copy(albumBanner = "Saved ($savedCount)") }
+        }
+    }
+
+    fun deleteAlbumPhotosToBin(
+        selected: List<DevicePhoto>,
+        onNeedSystemDeleteConsent: (List<Uri>) -> Unit,
+    ) {
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val needConsent = ArrayList<Uri>()
+            var movedCount = 0
+
+            withContext(Dispatchers.IO) {
+                for (photo in selected) {
+                    val backedUp = runCatching { recycleBinRepo.moveToBin(photo) }.isSuccess
+                    if (!backedUp) continue
+                    movedCount++
+
+                    try {
+                        val deletedRows = appContext.contentResolver.delete(photo.uri, null, null)
+                        if (deletedRows <= 0) {
+                            needConsent.add(photo.uri)
+                        }
+                    } catch (_: SecurityException) {
+                        needConsent.add(photo.uri)
+                    }
+                }
+            }
+
+            if (needConsent.isNotEmpty()) {
+                onNeedSystemDeleteConsent(needConsent)
+            }
+            refreshAlbumPhotos()
+            if (movedCount > 0) {
+                _uiState.update { it.copy(albumBanner = "Moved to Recycle Bin ($movedCount)") }
+            }
+        }
+    }
+
+    fun restoreFromBin(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val restored = runCatching { recycleBinRepo.restoreFromBin(ids) }.getOrDefault(0)
+            refreshAlbumPhotos()
+            if (restored > 0) {
+                _uiState.update { it.copy(albumBanner = "Restored ($restored)") }
+            }
+        }
+    }
+
+    fun deletePermanentlyFromBin(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            runCatching { recycleBinRepo.deletePermanently(ids) }
+            refreshAlbumPhotos()
+        }
+    }
+
+    fun emptyRecycleBin() {
+        viewModelScope.launch {
+            runCatching { recycleBinRepo.emptyBin() }
+            refreshAlbumPhotos()
         }
     }
 
@@ -360,7 +568,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             updateState = UpdateUiState.Error(
-                                error.message ?: "Failed to download update."
+                                error.message ?: "Download failed"
                             )
                         )
                     }
@@ -397,7 +605,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 },
                 onFailure = { error ->
-                    val msg = error.message ?: "Could not save photo"
+                    val msg = error.message ?: "Save failed"
                     updatePhoto(photoId) { it.copy(isSaving = false, errorMessage = msg) }
                     _uiState.update {
                         it.copy(bannerMessage = msg, isBannerError = true)
@@ -407,8 +615,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveAllInverted() {
-        val targets = _uiState.value.photos.filter { it.isInverted && !it.isSaving }
+    /**
+     * Saves only selected inverted photos in batch mode.
+     */
+    fun saveSelectedInverted() {
+        val targets = _uiState.value.photos.filter { it.isInverted && it.isSelected && !it.isSaving }
         if (targets.isEmpty() || _uiState.value.batchSaveProgress != null) return
 
         viewModelScope.launch {
@@ -453,7 +664,6 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val failCount = failed.get()
             val okCount = total - failCount
             val message = when {
-                failCount == 0 && okCount == 1 -> "Saved (1)"
                 failCount == 0 -> "Saved ($okCount)"
                 okCount == 0 -> "Failed ($failCount)"
                 else -> "Saved ($okCount) · Failed ($failCount)"

@@ -3,13 +3,16 @@ package com.retrevni.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +40,6 @@ class MainActivity : ComponentActivity() {
                 val studioViewModel: StudioViewModel = viewModel()
                 val uiState by studioViewModel.uiState.collectAsState()
 
-                // Trigger recomposition when runtime photo access state changes.
                 var permissionRefreshTick by remember { mutableIntStateOf(0) }
 
                 fun hasFullPhotoAccess(): Boolean {
@@ -84,6 +86,24 @@ class MainActivity : ComponentActivity() {
                     permissionRefreshTick++
                     val granted = hasAnyPhotoAccess()
                     studioViewModel.openPhotoPicker(loadPhotos = granted)
+                }
+
+                // Android 11+ MediaStore delete consent launcher for older photos not owned by this install
+                val mediaDeleteConsentLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartIntentSenderForResult()
+                ) {
+                    studioViewModel.refreshAlbumPhotos()
+                }
+
+                fun requestSystemMediaDelete(uris: List<Uri>) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uris.isNotEmpty()) {
+                        runCatching {
+                            val pendingIntent = MediaStore.createDeleteRequest(contentResolver, uris)
+                            mediaDeleteConsentLauncher.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                            )
+                        }
+                    }
                 }
 
                 // Legacy storage write permission only required on Android 8–9 (API 26–28).
@@ -174,10 +194,32 @@ class MainActivity : ComponentActivity() {
                     onRefreshAlbum = {
                         studioViewModel.refreshAlbumPhotos()
                     },
+                    onEditAlbumPhotos = { photos ->
+                        studioViewModel.editAlbumPhotos(photos)
+                    },
+                    onSaveAlbumPhotos = { photos ->
+                        runWithSavePermission { studioViewModel.saveAlbumPhotosCopy(photos) }
+                    },
+                    onDeleteAlbumPhotosToBin = { photos ->
+                        studioViewModel.deleteAlbumPhotosToBin(photos) { needConsent ->
+                            requestSystemMediaDelete(needConsent)
+                        }
+                    },
+                    onRestoreFromBin = { ids ->
+                        runWithSavePermission { studioViewModel.restoreFromBin(ids) }
+                    },
+                    onDeletePermanentlyFromBin = { ids ->
+                        studioViewModel.deletePermanentlyFromBin(ids)
+                    },
+                    onEmptyBin = {
+                        studioViewModel.emptyRecycleBin()
+                    },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
-                    onToggleInvertAll = { studioViewModel.toggleInvertAll() },
+                    onTogglePhotoSelection = { id -> studioViewModel.togglePhotoSelection(id) },
+                    onInvertAllRemaining = { studioViewModel.invertAllRemaining() },
+                    onUndoSelectedInverted = { studioViewModel.undoSelectedInverted() },
                     onSaveSingle = { id -> runWithSavePermission { studioViewModel.saveSingle(id) } },
-                    onSaveAll = { runWithSavePermission { studioViewModel.saveAllInverted() } },
+                    onSaveSelected = { runWithSavePermission { studioViewModel.saveSelectedInverted() } },
                     onRemovePhoto = { id -> studioViewModel.removePhoto(id) },
                     onClearAll = { studioViewModel.clearAll() },
                     onInspectPhoto = { id -> studioViewModel.openInspect(id) },

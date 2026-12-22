@@ -19,12 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,6 +37,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.CheckCircle
+import com.adamglin.phosphoricons.fill.DownloadSimple
+import com.adamglin.phosphoricons.regular.ArrowClockwise
+import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.ui.UpdateUiState
 import com.retrevni.app.ui.theme.StudioColors
 import java.io.File
@@ -71,7 +72,6 @@ fun SettingsUpdateDialog(
                 .border(1.dp, StudioColors.Border, RoundedCornerShape(24.dp))
                 .padding(20.dp)
         ) {
-            // Simple header: Settings label only (no logo, no version subtitle) + Close
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -88,9 +88,10 @@ fun SettingsUpdateDialog(
                     enabled = updateState !is UpdateUiState.Downloading
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = PhosphorIcons.Regular.X,
                         contentDescription = "Close",
-                        tint = StudioColors.TextSecondary
+                        tint = StudioColors.TextSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
@@ -99,7 +100,6 @@ fun SettingsUpdateDialog(
             HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
             Spacer(modifier = Modifier.height(16.dp))
 
-            // App Updates row — status aligned to the right of "App Updates"
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -134,15 +134,15 @@ fun SettingsUpdateDialog(
                     is UpdateUiState.UpToDate -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircleOutline,
+                                imageVector = PhosphorIcons.Fill.CheckCircle,
                                 contentDescription = null,
-                                tint = StudioColors.AccentMint,
+                                tint = StudioColors.AccentBlueSoft,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(5.dp))
                             Text(
                                 text = "Up to date",
-                                color = StudioColors.AccentMint,
+                                color = StudioColors.AccentBlueSoft,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -164,13 +164,13 @@ fun SettingsUpdateDialog(
                             Box(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(StudioColors.AccentMint.copy(alpha = 0.16f))
-                                    .border(1.dp, StudioColors.AccentMint.copy(alpha = 0.5f), CircleShape)
+                                    .background(StudioColors.AccentBlue.copy(alpha = 0.20f))
+                                    .border(1.dp, StudioColors.AccentBlueSoft.copy(alpha = 0.5f), CircleShape)
                                     .padding(horizontal = 9.dp, vertical = 2.dp)
                             ) {
                                 Text(
                                     text = "v${updateState.release.versionName}",
-                                    color = StudioColors.AccentMint,
+                                    color = StudioColors.AccentBlueSoft,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -182,7 +182,7 @@ fun SettingsUpdateDialog(
                         val percent = (updateState.progress * 100).toInt().coerceIn(0, 100)
                         Text(
                             text = "$percent%",
-                            color = StudioColors.AccentMint,
+                            color = StudioColors.AccentBlueSoft,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -191,7 +191,7 @@ fun SettingsUpdateDialog(
                     is UpdateUiState.ReadyToInstall -> {
                         Text(
                             text = "Ready",
-                            color = StudioColors.AccentMint,
+                            color = StudioColors.AccentBlueSoft,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -207,7 +207,6 @@ fun SettingsUpdateDialog(
                 }
             }
 
-            // Optional release notes / progress bar
             when (updateState) {
                 is UpdateUiState.UpdateAvailable -> {
                     if (updateState.release.releaseNotes.isNotBlank()) {
@@ -228,7 +227,7 @@ fun SettingsUpdateDialog(
                     Spacer(modifier = Modifier.height(14.dp))
                     LinearProgressIndicator(
                         progress = { updateState.progress },
-                        color = StudioColors.AccentMint,
+                        color = StudioColors.AccentBlue,
                         trackColor = StudioColors.SurfaceElevated,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -241,7 +240,6 @@ fun SettingsUpdateDialog(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Fully rounded action pill button
             when (updateState) {
                 UpdateUiState.Idle, UpdateUiState.Checking -> {
                     Button(
@@ -255,7 +253,7 @@ fun SettingsUpdateDialog(
                         contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(17.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Check for Updates", fontWeight = FontWeight.SemiBold)
                     }
@@ -272,7 +270,7 @@ fun SettingsUpdateDialog(
                         contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Check for Updates", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }
@@ -283,13 +281,13 @@ fun SettingsUpdateDialog(
                         onClick = onDownloadAndInstall,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.AccentWhite,
-                            contentColor = StudioColors.Background
+                            containerColor = StudioColors.AccentBlue,
+                            contentColor = StudioColors.AccentWhite
                         ),
                         contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Update to v${updateState.release.versionName}",
@@ -305,13 +303,13 @@ fun SettingsUpdateDialog(
                         onClick = { onInstallDownloaded(updateState.apkFile) },
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.AccentMint,
-                            contentColor = StudioColors.Background
+                            containerColor = StudioColors.AccentBlue,
+                            contentColor = StudioColors.AccentWhite
                         ),
                         contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Install", fontWeight = FontWeight.SemiBold)
                     }
@@ -328,7 +326,7 @@ fun SettingsUpdateDialog(
                         contentPadding = PaddingValues(vertical = 13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Check for Updates", fontSize = 14.sp, fontWeight = FontWeight.Medium)
                     }

@@ -4,22 +4,15 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Left solid pure white wing -->
+    <!-- Left solid modern half-capsule -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M46.5,35.5 L28.5,54 L46.5,72.5 Z" />
+        android:pathData="M49.5,33 H39 C32.92,33 28,37.92 28,44 V64 C28,70.08 32.92,75 39,75 H49.5 Z" />
 
-    <!-- Center vertical mirror axis -->
-    <path
-        android:pathData="M54,29.5 L54,78.5"
-        android:strokeWidth="3.2"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round" />
-
-    <!-- Right mirrored pure white outline wing -->
+    <!-- Right mirrored precision outline half-capsule -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M61.5,37.2 L77.8,54 L61.5,70.8 Z"
+        android:pathData="M60.1,34.6 H69 C74.19,34.6 78.4,38.81 78.4,44 V64 C78.4,69.19 74.19,73.4 69,73.4 H60.1 Z"
         android:strokeWidth="3.2"
         android:strokeColor="#FFFFFF"
         android:strokeLineJoin="round" />

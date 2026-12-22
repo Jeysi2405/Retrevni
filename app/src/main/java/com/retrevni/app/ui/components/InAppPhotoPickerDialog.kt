@@ -28,12 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,15 +61,19 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.adamglin.PhosphorIcons
+import com.adamglin.phosphoricons.Fill
+import com.adamglin.phosphoricons.Regular
+import com.adamglin.phosphoricons.fill.Check
+import com.adamglin.phosphoricons.fill.Images
+import com.adamglin.phosphoricons.regular.ArrowClockwise
+import com.adamglin.phosphoricons.regular.ArrowLeft
+import com.adamglin.phosphoricons.regular.CaretDown
+import com.adamglin.phosphoricons.regular.Check
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.GalleryBucketBuilder
 import com.retrevni.app.ui.theme.StudioColors
 
-/**
- * Dedicated full-screen in-app local photo selector backed by MediaStore.
- * Features a dropdown album selector in the top bar, unlimited multi-select,
- * and a bottom action bar cleanly pinned above the system navigation bar.
- */
 @Composable
 fun InAppPhotoPickerDialog(
     devicePhotos: List<DevicePhoto>,
@@ -123,7 +121,6 @@ fun InAppPhotoPickerDialog(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Top bar — Close + Album Dropdown Selector + Clear/Select All + Refresh
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,9 +129,10 @@ fun InAppPhotoPickerDialog(
         ) {
             IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Close",
-                    tint = StudioColors.TextPrimary
+                    imageVector = PhosphorIcons.Regular.ArrowLeft,
+                    contentDescription = "Back",
+                    tint = StudioColors.TextPrimary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
@@ -158,12 +156,12 @@ fun InAppPhotoPickerDialog(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            imageVector = PhosphorIcons.Regular.CaretDown,
                             contentDescription = "Albums",
                             tint = StudioColors.TextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
 
@@ -185,7 +183,7 @@ fun InAppPhotoPickerDialog(
                                     ) {
                                         Text(
                                             text = bucket.name,
-                                            color = if (isCurrent) StudioColors.AccentMint else StudioColors.TextPrimary,
+                                            color = if (isCurrent) StudioColors.AccentBlueSoft else StudioColors.TextPrimary,
                                             fontSize = 14.sp,
                                             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
                                         )
@@ -199,9 +197,9 @@ fun InAppPhotoPickerDialog(
                                 trailingIcon = if (isCurrent) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Rounded.Check,
+                                            imageVector = PhosphorIcons.Regular.Check,
                                             contentDescription = null,
-                                            tint = StudioColors.AccentMint,
+                                            tint = StudioColors.AccentBlueSoft,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -230,7 +228,7 @@ fun InAppPhotoPickerDialog(
                 TextButton(onClick = onRequestAccess) {
                     Text(
                         text = "Access",
-                        color = StudioColors.AccentMint,
+                        color = StudioColors.AccentBlueSoft,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -265,7 +263,7 @@ fun InAppPhotoPickerDialog(
             if (hasAnyAccess) {
                 IconButton(onClick = onRefresh) {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = PhosphorIcons.Regular.ArrowClockwise,
                         contentDescription = "Refresh",
                         tint = StudioColors.TextSecondary,
                         modifier = Modifier.size(20.dp)
@@ -284,20 +282,15 @@ fun InAppPhotoPickerDialog(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(StudioColors.Surface)
-                        .border(1.dp, StudioColors.Border, RoundedCornerShape(24.dp))
-                        .padding(vertical = 40.dp, horizontal = 24.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PhotoLibrary,
+                        imageVector = PhosphorIcons.Fill.Images,
                         contentDescription = null,
                         tint = StudioColors.AccentWhite,
                         modifier = Modifier.size(44.dp)
                     )
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = "Photo Access",
                         color = StudioColors.TextPrimary,
@@ -320,7 +313,6 @@ fun InAppPhotoPickerDialog(
                 }
             }
         } else {
-            // Photo Grid
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -371,7 +363,7 @@ fun InAppPhotoPickerDialog(
                                             if (isSelected) {
                                                 Modifier.border(
                                                     width = 2.dp,
-                                                    color = StudioColors.AccentMint,
+                                                    color = StudioColors.AccentBlue,
                                                     shape = RoundedCornerShape(6.dp)
                                                 )
                                             } else {
@@ -406,7 +398,6 @@ fun InAppPhotoPickerDialog(
                                         )
                                     }
 
-                                    // Crisp compact top-right selection badge
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
@@ -414,12 +405,12 @@ fun InAppPhotoPickerDialog(
                                             .size(21.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                if (isSelected) StudioColors.AccentMint
+                                                if (isSelected) StudioColors.AccentBlue
                                                 else Color.Black.copy(alpha = 0.42f)
                                             )
                                             .border(
                                                 width = 1.25.dp,
-                                                color = if (isSelected) StudioColors.AccentMint
+                                                color = if (isSelected) StudioColors.AccentBlue
                                                 else Color.White.copy(alpha = 0.65f),
                                                 shape = CircleShape
                                             ),
@@ -428,7 +419,7 @@ fun InAppPhotoPickerDialog(
                                         if (isSelected) {
                                             Text(
                                                 text = "${selectionIndex + 1}",
-                                                color = StudioColors.Background,
+                                                color = StudioColors.AccentWhite,
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
@@ -441,7 +432,6 @@ fun InAppPhotoPickerDialog(
                 }
             }
 
-            // Pinned Bottom Action Bar — always visible cleanly above nav bar
             HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
             Row(
                 modifier = Modifier
@@ -469,8 +459,8 @@ fun InAppPhotoPickerDialog(
                     enabled = selectedUris.isNotEmpty(),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = StudioColors.AccentWhite,
-                        contentColor = StudioColors.Background,
+                        containerColor = StudioColors.AccentBlue,
+                        contentColor = StudioColors.AccentWhite,
                         disabledContainerColor = StudioColors.SurfaceElevated,
                         disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
                     ),
@@ -478,7 +468,7 @@ fun InAppPhotoPickerDialog(
                     modifier = Modifier.weight(1.25f)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Check,
+                        imageVector = PhosphorIcons.Fill.Check,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
