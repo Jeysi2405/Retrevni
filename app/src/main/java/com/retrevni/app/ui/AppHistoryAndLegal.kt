@@ -25,6 +25,22 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "1.9.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Hold photo to peek at the original un-inverted photo"),
+                ChangeEntry(ChangeKind.ADDED, "Slow confetti animation after saving photos"),
+                ChangeEntry(ChangeKind.ADDED, "Slow lightning-strike download animation in Settings"),
+                ChangeEntry(ChangeKind.ADDED, "Micro transitions when navigating between screens"),
+                ChangeEntry(ChangeKind.ADDED, "File type badge inside the top-right corner of the photo"),
+                ChangeEntry(ChangeKind.CHANGED, "Moved blue Inverted indicator outside the top-left of the photo with resolution only on the outside top-right"),
+                ChangeEntry(ChangeKind.CHANGED, "Switched inverting animation to pure black-and-white dot matrix"),
+                ChangeEntry(ChangeKind.CHANGED, "Improved spacing across all screens"),
+                ChangeEntry(ChangeKind.REMOVED, "Top-right Undo button on the photo"),
+                ChangeEntry(ChangeKind.REMOVED, "Dot and border outline on the Inverted indicator"),
+                ChangeEntry(ChangeKind.REMOVED, "Notification banner after clicking Save"),
+            )
+        ),
+        VersionChangelog(
             version = "1.8.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "App name in the top-left corner of the main screen"),

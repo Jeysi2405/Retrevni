@@ -80,6 +80,7 @@ data class StudioUiState(
     val trashedPhotos: List<TrashedPhoto> = emptyList(),
     val isLoadingAlbum: Boolean = false,
     val albumBanner: String? = null,
+    val confettiToken: Long = 0L,
 ) {
     val invertedCount: Int get() = photos.count { it.isInverted }
     val selectedInvertedCount: Int get() = photos.count { it.isInverted && it.isSelected }
@@ -351,7 +352,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 isAlbumOpen = state.isAlbumOpen,
                 albumPhotos = state.albumPhotos,
                 trashedPhotos = state.trashedPhotos,
-                isLoadingAlbum = state.isLoadingAlbum
+                isLoadingAlbum = state.isLoadingAlbum,
+                confettiToken = state.confettiToken
             )
         }
     }
@@ -599,8 +601,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     _uiState.update {
                         it.copy(
-                            bannerMessage = "Saved · ${saved.formatLabel} · ${saved.elapsedMs}ms",
-                            isBannerError = false
+                            bannerMessage = null,
+                            isBannerError = false,
+                            confettiToken = it.confettiToken + 1L
                         )
                     }
                 },
@@ -663,17 +666,14 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             val failCount = failed.get()
             val okCount = total - failCount
-            val message = when {
-                failCount == 0 -> "Saved ($okCount)"
-                okCount == 0 -> "Failed ($failCount)"
-                else -> "Saved ($okCount) · Failed ($failCount)"
-            }
+            val errorMsg = if (failCount > 0) "Failed ($failCount)" else null
 
             _uiState.update {
                 it.copy(
                     batchSaveProgress = null,
-                    bannerMessage = message,
-                    isBannerError = failCount > 0 && okCount == 0
+                    bannerMessage = errorMsg,
+                    isBannerError = errorMsg != null,
+                    confettiToken = if (okCount > 0) it.confettiToken + 1L else it.confettiToken
                 )
             }
         }

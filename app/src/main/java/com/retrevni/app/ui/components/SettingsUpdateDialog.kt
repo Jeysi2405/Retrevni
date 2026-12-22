@@ -1,6 +1,14 @@
 package com.retrevni.app.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -86,6 +94,8 @@ fun SettingsUpdateDialog(
         }
     }
 
+    val subPageEase = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -93,7 +103,24 @@ fun SettingsUpdateDialog(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        when (val page = subPage) {
+        AnimatedContent(
+            targetState = subPage,
+            transitionSpec = {
+                val forward = targetState != SettingsSubPage.Root
+                (slideInHorizontally(tween(220, easing = subPageEase)) { fullWidth ->
+                    if (forward) fullWidth / 10 else -fullWidth / 10
+                } + fadeIn(tween(200)))
+                    .togetherWith(
+                        slideOutHorizontally(tween(180, easing = subPageEase)) { fullWidth ->
+                            if (forward) -fullWidth / 10 else fullWidth / 10
+                        } + fadeOut(tween(150))
+                    )
+            },
+            label = "settings_subpage_transition",
+            modifier = Modifier.fillMaxSize()
+        ) { page ->
+        Column(modifier = Modifier.fillMaxSize()) {
+        when (page) {
             SettingsSubPage.Root -> {
                 Row(
                     modifier = Modifier
@@ -122,8 +149,8 @@ fun SettingsUpdateDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // Section 1: App Updates (rounded outline)
                     SettingsSectionCard {
@@ -154,11 +181,7 @@ fun SettingsUpdateDialog(
                             }
                             is UpdateUiState.Downloading -> {
                                 Spacer(modifier = Modifier.height(16.dp))
-                                CurlyProgressBar(
-                                    progress = updateState.progress,
-                                    activeColor = StudioColors.AccentBlue,
-                                    trackColor = StudioColors.Border
-                                )
+                                LightningProgressBar(progress = updateState.progress)
                             }
                             else -> Unit
                         }
@@ -347,12 +370,14 @@ fun SettingsUpdateDialog(
                 }
             }
         }
+        }
+        }
     }
 }
 
 @Composable
 private fun SettingsSectionCard(
-    contentPadding: PaddingValues = PaddingValues(16.dp),
+    contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(20.dp)

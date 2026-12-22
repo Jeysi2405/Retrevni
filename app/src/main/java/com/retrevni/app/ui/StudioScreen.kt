@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,6 +47,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -80,15 +84,22 @@ import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.ui.components.AnimatedSaveButton
-import com.retrevni.app.ui.components.CurlyProgressBar
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
+import com.retrevni.app.ui.components.LightningProgressBar
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
+import com.retrevni.app.ui.components.SaveConfettiOverlay
 import com.retrevni.app.ui.components.SettingsUpdateDialog
 import com.retrevni.app.ui.theme.StudioColors
 import java.io.File
 
 private val SnappyEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+private enum class RootStage {
+    HOME,
+    SINGLE,
+    BATCH,
+}
 
 @Composable
 fun StudioScreen(
@@ -126,93 +137,125 @@ fun StudioScreen(
 ) {
     val haptic = LocalHapticFeedback.current
 
+    val rootStage = when {
+        uiState.photos.isEmpty() -> RootStage.HOME
+        uiState.photos.size == 1 -> RootStage.SINGLE
+        else -> RootStage.BATCH
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = StudioColors.Background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                uiState.photos.isEmpty() -> {
-                    EmptyStudioHome(
-                        onPickPhotos = onPickPhotos,
-                        onOpenAlbum = onOpenAlbum,
-                        onOpenSettings = onOpenSettings
-                    )
-                }
-                uiState.photos.size == 1 -> {
-                    val photo = uiState.photos.first()
-                    SinglePhotoStudio(
-                        photo = photo,
-                        bannerMessage = uiState.bannerMessage,
-                        isBannerError = uiState.isBannerError,
-                        onBack = onClearAll,
-                        onPickMore = onPickPhotos,
-                        onOpenAlbum = onOpenAlbum,
-                        onOpenSettings = onOpenSettings,
-                        onToggleInvert = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onToggleInvert(photo.id)
-                        },
-                        onSave = { onSaveSingle(photo.id) },
-                        onDismissBanner = onDismissBanner
-                    )
-                }
-                else -> {
-                    BatchPhotoStudio(
-                        uiState = uiState,
-                        onBack = onClearAll,
-                        onPickMore = onPickPhotos,
-                        onOpenAlbum = onOpenAlbum,
-                        onOpenSettings = onOpenSettings,
-                        onTileClick = { photo ->
-                            if (uiState.invertedCount > 1 && photo.isInverted) {
+            // Smooth micro animation when switching between Home, Single Studio, and Batch Studio
+            AnimatedContent(
+                targetState = rootStage,
+                transitionSpec = {
+                    val enteringStudio = targetState != RootStage.HOME && initialState == RootStage.HOME
+                    val yOffset = if (enteringStudio) 28 else -28
+                    (fadeIn(tween(220, easing = SnappyEase)) +
+                        scaleIn(initialScale = 0.98f, animationSpec = tween(220, easing = SnappyEase)) +
+                        slideInVertically(tween(220, easing = SnappyEase)) { yOffset })
+                        .togetherWith(
+                            fadeOut(tween(160)) +
+                                scaleOut(targetScale = 0.985f, animationSpec = tween(160))
+                        )
+                },
+                label = "root_stage_transition",
+                modifier = Modifier.fillMaxSize()
+            ) { stage ->
+                when (stage) {
+                    RootStage.HOME -> {
+                        EmptyStudioHome(
+                            onPickPhotos = onPickPhotos,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenSettings = onOpenSettings
+                        )
+                    }
+                    RootStage.SINGLE -> {
+                        val photo = uiState.photos.firstOrNull()
+                        if (photo != null) {
+                            SinglePhotoStudio(
+                                photo = photo,
+                                bannerMessage = uiState.bannerMessage,
+                                isBannerError = uiState.isBannerError,
+                                onBack = onClearAll,
+                                onPickMore = onPickPhotos,
+                                onOpenAlbum = onOpenAlbum,
+                                onOpenSettings = onOpenSettings,
+                                onToggleInvert = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onToggleInvert(photo.id)
+                                },
+                                onSave = { onSaveSingle(photo.id) },
+                                onDismissBanner = onDismissBanner
+                            )
+                        }
+                    }
+                    RootStage.BATCH -> {
+                        BatchPhotoStudio(
+                            uiState = uiState,
+                            onBack = onClearAll,
+                            onPickMore = onPickPhotos,
+                            onOpenAlbum = onOpenAlbum,
+                            onOpenSettings = onOpenSettings,
+                            onTileClick = { photo ->
+                                if (uiState.invertedCount > 1 && photo.isInverted) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePhotoSelection(photo.id)
+                                } else {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleInvert(photo.id)
+                                }
+                            },
+                            onUndoSingle = { id ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTogglePhotoSelection(photo.id)
-                            } else {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleInvert(photo.id)
-                            }
-                        },
-                        onUndoSingle = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleInvert(id)
-                        },
-                        onInvertAll = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onInvertAllRemaining()
-                        },
-                        onUndoSelected = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onUndoSelectedInverted()
-                        },
-                        onSaveSelected = onSaveSelected,
-                        onRemovePhoto = onRemovePhoto,
-                        onInspectPhoto = onInspectPhoto,
-                        onDismissBanner = onDismissBanner
-                    )
+                                onToggleInvert(id)
+                            },
+                            onInvertAll = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onInvertAllRemaining()
+                            },
+                            onUndoSelected = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onUndoSelectedInverted()
+                            },
+                            onSaveSelected = onSaveSelected,
+                            onRemovePhoto = onRemovePhoto,
+                            onInspectPhoto = onInspectPhoto,
+                            onDismissBanner = onDismissBanner
+                        )
+                    }
                 }
             }
 
-            // Fullscreen inspect overlay for batch items
+            // Fullscreen inspect overlay for batch items with micro animation
             val inspected = uiState.inspectedPhotoId?.let { id ->
                 uiState.photos.firstOrNull { it.id == id }
             }
-            if (inspected != null) {
-                InspectPhotoOverlay(
-                    photo = inspected,
-                    onDismiss = { onInspectPhoto(null) },
-                    onToggleInvert = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleInvert(inspected.id)
-                    },
-                    onSave = { onSaveSingle(inspected.id) }
-                )
+            AnimatedVisibility(
+                visible = inspected != null,
+                enter = fadeIn(tween(190)) + scaleIn(initialScale = 0.96f, animationSpec = tween(210, easing = SnappyEase)),
+                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160))
+            ) {
+                if (inspected != null) {
+                    InspectPhotoOverlay(
+                        photo = inspected,
+                        onDismiss = { onInspectPhoto(null) },
+                        onToggleInvert = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleInvert(inspected.id)
+                        },
+                        onSave = { onSaveSingle(inspected.id) }
+                    )
+                }
             }
 
             AnimatedVisibility(
                 visible = uiState.isPhotoPickerOpen,
-                enter = slideInVertically(tween(200, easing = SnappyEase)) { it / 8 } + fadeIn(tween(180)),
-                exit = slideOutVertically(tween(170, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
+                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
             ) {
                 InAppPhotoPickerDialog(
                     devicePhotos = uiState.devicePhotos,
@@ -227,8 +270,8 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isAlbumOpen,
-                enter = slideInVertically(tween(200, easing = SnappyEase)) { it / 8 } + fadeIn(tween(180)),
-                exit = slideOutVertically(tween(170, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
+                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
             ) {
                 RetrevniAlbumOverlay(
                     albumPhotos = uiState.albumPhotos,
@@ -247,8 +290,8 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isSettingsOpen,
-                enter = slideInVertically(tween(200, easing = SnappyEase)) { it / 8 } + fadeIn(tween(180)),
-                exit = slideOutVertically(tween(170, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
+                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
             ) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
@@ -259,6 +302,9 @@ fun StudioScreen(
                     onDismiss = onCloseSettings
                 )
             }
+
+            // Slow, graceful confetti celebration after clicking Save
+            SaveConfettiOverlay(triggerToken = uiState.confettiToken)
         }
     }
 }
@@ -282,16 +328,15 @@ private fun EmptyStudioHome(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 12.dp),
+                .padding(top = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = "Retrevni",
+                style = MaterialTheme.typography.titleLarge,
                 color = StudioColors.TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.4).sp
+                fontSize = 20.sp
             )
             IconButton(onClick = onOpenSettings) {
                 Icon(
@@ -307,8 +352,8 @@ private fun EmptyStudioHome(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Button(
                 onClick = onPickPhotos,
@@ -330,8 +375,8 @@ private fun EmptyStudioHome(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "Select Photos",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 16.sp
                 )
             }
 
@@ -355,13 +400,13 @@ private fun EmptyStudioHome(
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "Album",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 16.sp
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(40.dp))
     }
 }
 
@@ -389,7 +434,7 @@ private fun SinglePhotoStudio(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -412,29 +457,31 @@ private fun SinglePhotoStudio(
 
         FittedPhotoStage(
             photo = photo,
-            onUndo = onToggleInvert,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         )
 
-        StatusBanner(
-            message = bannerMessage,
-            isError = isBannerError,
-            onDismiss = onDismissBanner
-        )
+        // Only errors show here; save notifications are removed
+        if (isBannerError && bannerMessage != null) {
+            StatusBanner(
+                message = bannerMessage,
+                isError = true,
+                onDismiss = onDismissBanner
+            )
+        }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             AnimatedContent(
                 targetState = photo.isInverted,
                 transitionSpec = {
-                    (fadeIn(tween(150, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(170, easing = SnappyEase)))
-                        .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.96f, animationSpec = tween(110)))
+                    (fadeIn(tween(170, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190, easing = SnappyEase)))
+                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
                 },
                 label = "single_dock_action"
             ) { inverted ->
@@ -459,8 +506,7 @@ private fun SinglePhotoStudio(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Invert",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelLarge
                         )
                     }
                 } else {
@@ -478,13 +524,22 @@ private fun SinglePhotoStudio(
     }
 }
 
+/**
+ * Exact photo-sized stage:
+ * - Outside top-left: clean blue "Inverted" or muted "Original" label (no dot, no border)
+ * - Outside top-right: resolution only (e.g. "3072 × 4096")
+ * - Inside top-right of the photo: file type badge (e.g. "JPG") with respectable spacing
+ * - Press and hold anywhere on an inverted photo to peek at the original un-inverted photo
+ * - Pure black-and-white dot invert animation bounded strictly to the photo
+ */
 @Composable
 private fun FittedPhotoStage(
     photo: PhotoItem,
-    onUndo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     var fallbackAspectRatio by remember(photo.uri) { mutableFloatStateOf(3f / 4f) }
+    var isPeekingOriginal by remember(photo.uri, photo.isInverted) { mutableStateOf(false) }
 
     val aspectRatio = remember(photo.width, photo.height, fallbackAspectRatio) {
         if (photo.width > 0 && photo.height > 0) {
@@ -494,23 +549,21 @@ private fun FittedPhotoStage(
         }
     }
 
-    val resolutionText = remember(photo.width, photo.height, photo.format) {
-        buildString {
-            photo.resolutionLabel?.let { append(it) }
-            photo.format?.let {
-                if (isNotEmpty()) append(" · ")
-                append(it.extension.uppercase())
-            }
-        }
-    }
+    val showingInvertedLabel = photo.isInverted && !isPeekingOriginal
+    val indicatorColor by animateColorAsState(
+        targetValue = if (showingInvertedLabel) StudioColors.AccentBlueSoft else StudioColors.TextSecondary,
+        animationSpec = tween(durationMillis = 180),
+        label = "status_indicator_color"
+    )
+    val fileTypeLabel = photo.format?.extension?.uppercase()
 
     BoxWithConstraints(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        val labelReserve = if (resolutionText.isNotEmpty()) 30.dp else 0.dp
+        val headerReserve = 34.dp
         val availWidth = maxWidth
-        val availHeight = (maxHeight - labelReserve).coerceAtLeast(80.dp)
+        val availHeight = (maxHeight - headerReserve).coerceAtLeast(80.dp)
 
         val containerRatio = if (availHeight.value > 0f) availWidth.value / availHeight.value else 1f
         val (photoW, photoH) = if (aspectRatio >= containerRatio) {
@@ -523,19 +576,38 @@ private fun FittedPhotoStage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            if (resolutionText.isNotEmpty()) {
+            // Outside top header row aligned precisely to the photo's edges
+            Row(
+                modifier = Modifier
+                    .width(photoW)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .padding(bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                // Clean Inverted/Original label — blue when Inverted, no dot, no outline
                 Text(
-                    text = resolutionText,
-                    color = StudioColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    text = if (showingInvertedLabel) "Inverted" else "Original",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = indicatorColor,
+                    fontWeight = FontWeight.SemiBold
                 )
+
+                // Resolution only (no file type)
+                photo.resolutionLabel?.let { resolution ->
+                    Text(
+                        text = resolution,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary
+                    )
+                }
             }
 
+            // Photo frame — hold to peek original un-inverted photo
             FlipCardPhoto(
                 uri = photo.uri,
                 isInverted = photo.isInverted,
+                peekOriginal = isPeekingOriginal,
                 contentDescription = photo.displayName,
                 contentScale = ContentScale.Crop,
                 shape = RoundedCornerShape(20.dp),
@@ -547,37 +619,37 @@ private fun FittedPhotoStage(
                 modifier = Modifier
                     .width(photoW)
                     .height(photoH)
+                    .pointerInput(photo.uri, photo.isInverted) {
+                        if (photo.isInverted) {
+                            detectTapGestures(
+                                onPress = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    isPeekingOriginal = true
+                                    try {
+                                        tryAwaitRelease()
+                                    } finally {
+                                        isPeekingOriginal = false
+                                    }
+                                }
+                            )
+                        }
+                    }
             ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(12.dp)
-                ) {
-                    PhotoOverlayStatusPill(isInverted = photo.isInverted)
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = photo.isInverted && !photo.isSaving,
-                    enter = fadeIn(tween(150, easing = SnappyEase)) + scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
-                    exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.85f, animationSpec = tween(110)),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                ) {
+                // Inside top-right corner of the photo: file type badge with respectable spacing
+                if (fileTypeLabel != null) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .align(Alignment.TopEnd)
+                            .padding(14.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.62f))
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                            .clickable(onClick = onUndo),
-                        contentAlignment = Alignment.Center
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
-                        Icon(
-                            imageVector = PhosphorIcons.Regular.ArrowCounterClockwise,
-                            contentDescription = "Undo",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = fileTypeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -615,7 +687,7 @@ private fun BatchPhotoStudio(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, enabled = !uiState.isSavingAny) {
@@ -627,12 +699,13 @@ private fun BatchPhotoStudio(
                 )
             }
 
+            Spacer(modifier = Modifier.width(4.dp))
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${uiState.photos.size} Photos",
-                    color = StudioColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleMedium,
+                    color = StudioColors.TextPrimary
                 )
                 Text(
                     text = if (multiInvertedMode) {
@@ -640,8 +713,8 @@ private fun BatchPhotoStudio(
                     } else {
                         "${uiState.invertedCount} Inverted"
                     },
-                    color = StudioColors.TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioColors.TextSecondary
                 )
             }
 
@@ -655,9 +728,9 @@ private fun BatchPhotoStudio(
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
             items(uiState.photos, key = { it.id }) { photo ->
@@ -677,7 +750,7 @@ private fun BatchPhotoStudio(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -685,46 +758,40 @@ private fun BatchPhotoStudio(
                 ) {
                     Text(
                         text = "Saving",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 12.sp
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary
                     )
                     Text(
                         text = "${progress.completed} / ${progress.total}",
-                        color = StudioColors.AccentBlueSoft,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioColors.AccentBlueSoft
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                CurlyProgressBar(
-                    progress = if (progress.total > 0) progress.completed.toFloat() / progress.total else 0f,
-                    activeColor = StudioColors.AccentBlue,
-                    trackColor = StudioColors.Border
+                LightningProgressBar(
+                    progress = if (progress.total > 0) progress.completed.toFloat() / progress.total else 0f
                 )
             }
         }
 
-        StatusBanner(
-            message = uiState.bannerMessage,
-            isError = uiState.isBannerError,
-            onDismiss = onDismissBanner
-        )
+        if (uiState.isBannerError && uiState.bannerMessage != null) {
+            StatusBanner(
+                message = uiState.bannerMessage,
+                isError = true,
+                onDismiss = onDismissBanner
+            )
+        }
 
-        // Bottom Batch Dock:
-        // - 0 inverted: ONLY Invert All
-        // - >1 inverted: Undo All (or Undo N) stacked ON TOP of Blue Save (N)
-        // - 1 inverted: Invert All + Blue Save (1)
         val selectedInverted = uiState.photos.filter { it.isInverted && it.isSelected }
         val allSelectedSaved = selectedInverted.isNotEmpty() && selectedInverted.all { it.savedResult != null }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (multiInvertedMode) {
-                // Undo All / Undo Selected stacked cleanly on top of Save button
                 OutlinedButton(
                     onClick = onUndoSelected,
                     enabled = uiState.selectedInvertedCount > 0 && !uiState.isSavingAny,
@@ -752,8 +819,7 @@ private fun BatchPhotoStudio(
                         } else {
                             "Undo (${uiState.selectedInvertedCount})"
                         },
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleSmall
                     )
                 }
 
@@ -797,8 +863,7 @@ private fun BatchPhotoStudio(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Invert All",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelLarge
                             )
                         }
                     }
@@ -846,7 +911,7 @@ private fun StudioOverflowMenu(
             border = BorderStroke(1.dp, StudioColors.Border)
         ) {
             DropdownMenuItem(
-                text = { Text("Add Photos", color = StudioColors.TextPrimary, fontSize = 14.sp) },
+                text = { Text("Add Photos", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
                         imageVector = PhosphorIcons.Regular.Plus,
@@ -861,7 +926,7 @@ private fun StudioOverflowMenu(
                 }
             )
             DropdownMenuItem(
-                text = { Text("Inverted Album", color = StudioColors.TextPrimary, fontSize = 14.sp) },
+                text = { Text("Inverted Album", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
                         imageVector = PhosphorIcons.Regular.Images,
@@ -876,7 +941,7 @@ private fun StudioOverflowMenu(
                 }
             )
             DropdownMenuItem(
-                text = { Text("Settings", color = StudioColors.TextPrimary, fontSize = 14.sp) },
+                text = { Text("Settings", style = MaterialTheme.typography.bodyMedium, color = StudioColors.TextPrimary) },
                 leadingIcon = {
                     Icon(
                         imageVector = PhosphorIcons.Regular.GearSix,
@@ -913,11 +978,7 @@ private fun BatchPhotoTile(
             .background(StudioColors.Surface)
             .border(
                 width = if (photo.isInverted && photo.isSelected) 1.5.dp else 1.dp,
-                color = when {
-                    photo.isInverted && photo.isSelected -> StudioColors.AccentBlue
-                    photo.isInverted -> StudioColors.Border
-                    else -> StudioColors.Border
-                },
+                color = if (photo.isInverted && photo.isSelected) StudioColors.AccentBlue else StudioColors.Border,
                 shape = tileShape
             )
             .clickable(enabled = !isBatchSaving, onClick = onClick)
@@ -930,7 +991,6 @@ private fun BatchPhotoTile(
             shape = tileShape,
             modifier = Modifier.fillMaxSize()
         ) {
-            // Subtle dim when unselected in multi-inverted mode
             if (showSelectionCheck && !photo.isSelected) {
                 Box(
                     modifier = Modifier
@@ -939,11 +999,10 @@ private fun BatchPhotoTile(
                 )
             }
 
-            // Top-left: selection checkbox (in multi-inverted mode) or status pill
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
+                    .padding(10.dp)
             ) {
                 when {
                     photo.isSaving -> {
@@ -964,7 +1023,7 @@ private fun BatchPhotoTile(
                     showSelectionCheck -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -1024,20 +1083,27 @@ private fun BatchPhotoTile(
                         }
                     }
                     else -> {
-                        PhotoOverlayStatusPill(isInverted = photo.isInverted, compact = true)
+                        Text(
+                            text = if (photo.isInverted) "Inverted" else "Original",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (photo.isInverted) StudioColors.AccentBlueSoft else Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.55f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
                     }
                 }
             }
 
-            // Top-right: Undo when inverted, Remove when original
             if (!isBatchSaving) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp)
+                        .padding(8.dp)
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.62f))
+                        .background(Color.Black.copy(alpha = 0.60f))
                         .clickable(onClick = if (photo.isInverted) onUndo else onRemove),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1054,14 +1120,13 @@ private fun BatchPhotoTile(
                 }
             }
 
-            // Bottom-right inspect icon
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp)
+                    .padding(8.dp)
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.62f))
+                    .background(Color.Black.copy(alpha = 0.60f))
                     .clickable(onClick = onInspect),
                 contentAlignment = Alignment.Center
             ) {
@@ -1095,7 +1160,7 @@ private fun InspectPhotoOverlay(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onDismiss) {
@@ -1110,23 +1175,22 @@ private fun InspectPhotoOverlay(
 
         FittedPhotoStage(
             photo = photo,
-            onUndo = onToggleInvert,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp)
         )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .padding(horizontal = 20.dp, vertical = 18.dp)
         ) {
             AnimatedContent(
                 targetState = photo.isInverted,
                 transitionSpec = {
-                    (fadeIn(tween(150, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(170)))
-                        .togetherWith(fadeOut(tween(110)) + scaleOut(targetScale = 0.96f, animationSpec = tween(110)))
+                    (fadeIn(tween(170, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190)))
+                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
                 },
                 label = "inspect_dock_action"
             ) { inverted ->
@@ -1145,7 +1209,7 @@ private fun InspectPhotoOverlay(
                     ) {
                         Icon(PhosphorIcons.Fill.FlipHorizontal, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Invert", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Invert", style = MaterialTheme.typography.labelLarge)
                     }
                 } else {
                     AnimatedSaveButton(
@@ -1159,44 +1223,6 @@ private fun InspectPhotoOverlay(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun PhotoOverlayStatusPill(
-    isInverted: Boolean,
-    compact: Boolean = false,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.64f))
-            .border(
-                width = 1.dp,
-                color = if (isInverted) StudioColors.AccentBlueSoft.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f),
-                shape = CircleShape
-            )
-            .padding(
-                horizontal = if (compact) 8.dp else 11.dp,
-                vertical = if (compact) 3.dp else 5.dp
-            )
-    ) {
-        if (isInverted) {
-            Box(
-                modifier = Modifier
-                    .size(if (compact) 5.dp else 6.dp)
-                    .clip(CircleShape)
-                    .background(StudioColors.AccentBlueSoft)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-        }
-        Text(
-            text = if (isInverted) "Inverted" else "Original",
-            color = if (isInverted) Color.White else Color.White.copy(alpha = 0.85f),
-            fontSize = if (compact) 10.sp else 11.sp,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
 
@@ -1217,7 +1243,7 @@ private fun StatusBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
                     .clip(CircleShape)
                     .background(StudioColors.Surface)
                     .border(1.dp, borderColor, CircleShape)
@@ -1227,9 +1253,8 @@ private fun StatusBanner(
             ) {
                 Text(
                     text = message,
+                    style = MaterialTheme.typography.bodySmall,
                     color = textColor,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(

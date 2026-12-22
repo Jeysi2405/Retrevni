@@ -42,10 +42,9 @@ private const val INVERT_DURATION_MS = 500
 private val CrispEase = CubicBezierEasing(0.22f, 0.0f, 0.18f, 1.0f)
 
 /**
- * Refined Skia AGSL fragment shader for the 0.5s diagonal halftone dot-matrix sweep.
- * Crisp monochrome silver-graphite lattice with ultra-subtle optical edge dispersion.
+ * Pure black-and-white halftone dot-matrix AGSL shader (zero RGB color tint).
  */
-private const val HALFTONE_MATRIX_AGSL = """
+private const val BW_DOT_MATRIX_AGSL = """
 uniform float2 iResolution;
 uniform float iProgress;
 uniform float iAlpha;
@@ -60,7 +59,7 @@ float dotMask(float2 pos, float dotRadius) {
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(iResolution, float2(1.0, 1.0));
 
-    // Rotate 45 degrees for fine diagonal halftone matrix
+    // Rotate 45 degrees for crisp diagonal black-and-white dot lattice
     float c = 0.70710678;
     float s = 0.70710678;
     float2 rotCoord = float2(
@@ -69,36 +68,28 @@ half4 main(float2 fragCoord) {
     );
     float2 grid = rotCoord / max(iSpacing, 4.0);
 
-    // Single swift diagonal light band sweeping crisply across the photo
+    // Clean diagonal white highlight wave sweeping across pure black backing
     float diag = uv.x * 0.72 + uv.y * 0.68;
     float waveCenter = -0.30 + iProgress * 1.65;
     float band = exp(-pow((diag - waveCenter) * 2.6, 2.0));
 
-    // Subtle matte charcoal edge vignette
     float2 centered = (uv - 0.5) * 1.75;
     float vignette = clamp(1.0 - dot(centered, centered) * 0.36, 0.14, 1.0);
-    float light = clamp((0.20 + 0.80 * band) * vignette, 0.0, 1.0);
+    float light = clamp((0.18 + 0.82 * band) * vignette, 0.0, 1.0);
 
-    // Restrained optical RGB micro-dispersion on dot edges
-    float radius = mix(0.24, 0.40, light);
-    float dispersion = 0.045 * (0.35 + 0.65 * light);
-    float dotR = dotMask(grid + float2(dispersion, -dispersion * 0.5), radius);
-    float dotG = dotMask(grid, radius);
-    float dotB = dotMask(grid + float2(-dispersion, dispersion * 0.5), radius);
+    // Pure monochrome white dot mask
+    float radius = mix(0.22, 0.41, light);
+    float dotVal = dotMask(grid, radius);
 
-    float3 darkBase = float3(0.04, 0.04, 0.046);
-    float3 litDots = float3(dotR, dotG, dotB) * (0.16 + 0.82 * light);
-    float3 finalRgb = clamp(darkBase + litDots, 0.0, 1.0);
-
+    float luma = clamp(0.03 + dotVal * (0.14 + 0.84 * light), 0.0, 1.0);
     float a = clamp(iAlpha, 0.0, 1.0);
-    return half4(finalRgb * a, a);
+    return half4(luma * a, luma * a, luma * a, a);
 }
 """
 
 /**
- * Fast, 0.5-second diagonal halftone dot-matrix reveal strictly bounded to the photo frame.
- * Supports optional corner overlays (e.g. Original/Inverted badge and Undo button) anchored
- * directly to the photo's exact corners.
+ * 0.5-second pure black-and-white dot-matrix reveal strictly bounded to the photo frame.
+ * Supports instant [peekOriginal] toggle when the user presses and holds to compare.
  */
 @Composable
 fun FlipCardPhoto(
@@ -106,6 +97,7 @@ fun FlipCardPhoto(
     isInverted: Boolean,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    peekOriginal: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     shape: Shape = RoundedCornerShape(20.dp),
     onIntrinsicSizeResolved: ((width: Int, height: Int) -> Unit)? = null,
@@ -120,7 +112,6 @@ fun FlipCardPhoto(
     LaunchedEffect(isInverted) {
         if (isInverted == displayedInverted) return@LaunchedEffect
 
-        // 250ms sweep in -> swap horizontally mirrored pixels -> 250ms crisp reveal (500ms total)
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 0.5f,
@@ -140,6 +131,7 @@ fun FlipCardPhoto(
     val veilAlpha = if (p <= 0f || p >= 1f) 0f else sin(p * PI).toFloat().coerceIn(0f, 1f)
     val blurRadiusDp = (10f * veilAlpha).dp
     val dotSpacingPx = with(density) { 4.8.dp.toPx() }
+    val effectiveInverted = displayedInverted && !peekOriginal
 
     Box(
         modifier = modifier.clip(shape)
@@ -147,7 +139,7 @@ fun FlipCardPhoto(
         val imageModifier = Modifier
             .fillMaxSize()
             .graphicsLayer {
-                scaleX = if (displayedInverted) -1f else 1f
+                scaleX = if (effectiveInverted) -1f else 1f
             }
             .then(
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
@@ -181,18 +173,18 @@ fun FlipCardPhoto(
 
         if (veilAlpha > 0.005f) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val shader = remember { RuntimeShader(HALFTONE_MATRIX_AGSL) }
+                val shader = remember { RuntimeShader(BW_DOT_MATRIX_AGSL) }
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     shader.setFloatUniform("iResolution", size.width, size.height)
                     shader.setFloatUniform("iProgress", p)
-                    shader.setFloatUniform("iAlpha", veilAlpha * 0.92f)
+                    shader.setFloatUniform("iAlpha", veilAlpha * 0.94f)
                     shader.setFloatUniform("iSpacing", dotSpacingPx)
                     drawRect(brush = ShaderBrush(shader))
                 }
             } else {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val alpha = veilAlpha * 0.90f
-                    drawRect(color = Color(0xFF0A0A0D).copy(alpha = alpha))
+                    val alpha = veilAlpha * 0.92f
+                    drawRect(color = Color.Black.copy(alpha = alpha))
 
                     val step = dotSpacingPx * 1.45f
                     val cols = (size.width / step).toInt() + 1
@@ -208,10 +200,10 @@ fun FlipCardPhoto(
                             val nx = x / size.width.coerceAtLeast(1f)
                             val diag = nx * 0.72f + ny * 0.68f
                             val band = exp(-((diag - waveCenter) * 2.6f).pow(2)).toFloat()
-                            val light = (0.18f + 0.82f * band).coerceIn(0f, 1f)
-                            val dotRadius = step * (0.14f + 0.15f * light)
+                            val light = (0.16f + 0.84f * band).coerceIn(0f, 1f)
+                            val dotRadius = step * (0.13f + 0.16f * light)
                             drawCircle(
-                                color = Color.White.copy(alpha = (0.16f + 0.72f * light) * alpha),
+                                color = Color.White.copy(alpha = (0.14f + 0.82f * light) * alpha),
                                 radius = dotRadius,
                                 center = Offset(x, y)
                             )

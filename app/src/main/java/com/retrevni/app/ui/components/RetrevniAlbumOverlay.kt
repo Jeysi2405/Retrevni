@@ -1,6 +1,17 @@
 package com.retrevni.app.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,6 +119,8 @@ fun RetrevniAlbumOverlay(
         }
     }
 
+    val albumEase = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -115,7 +128,17 @@ fun RetrevniAlbumOverlay(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        if (!showingBin) {
+        AnimatedContent(
+            targetState = showingBin,
+            transitionSpec = {
+                val toBin = targetState
+                (slideInHorizontally(tween(220, easing = albumEase)) { if (toBin) it / 10 else -it / 10 } + fadeIn(tween(190)))
+                    .togetherWith(slideOutHorizontally(tween(180, easing = albumEase)) { if (toBin) -it / 10 else it / 10 } + fadeOut(tween(150)))
+            },
+            label = "album_bin_transition",
+            modifier = Modifier.fillMaxSize()
+        ) { inBin ->
+        if (!inBin) {
             // === INVERTED ALBUM VIEW ===
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -586,8 +609,14 @@ fun RetrevniAlbumOverlay(
                 }
             }
         }
+        }
 
-        // Full-screen photo preview inside the Inverted Album with Edit / Save / Delete top-right
+        // Full-screen photo preview inside the Inverted Album with smooth micro-transition
+        AnimatedVisibility(
+            visible = previewPhoto != null,
+            enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(200, easing = albumEase)),
+            exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(150))
+        ) {
         previewPhoto?.let { photo ->
             Column(
                 modifier = Modifier
@@ -682,6 +711,7 @@ fun RetrevniAlbumOverlay(
                     )
                 }
             }
+        }
         }
     }
 }

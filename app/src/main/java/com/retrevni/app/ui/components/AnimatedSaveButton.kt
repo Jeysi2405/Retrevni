@@ -64,7 +64,7 @@ import com.adamglin.phosphoricons.fill.DownloadSimple
 import com.retrevni.app.ui.theme.StudioColors
 import kotlinx.coroutines.launch
 
-private val PremiumEase = CubicBezierEasing(0.20f, 0.0f, 0.0f, 1.0f)
+private val SlowSmoothEase = CubicBezierEasing(0.22f, 0.0f, 0.12f, 1.0f)
 
 private enum class SaveVisualPhase {
     DISABLED,
@@ -74,10 +74,10 @@ private enum class SaveVisualPhase {
 }
 
 /**
- * Refined blue animated Save pill button:
- * - Always studio Cobalt Blue (#2563EB) with crisp pure-white label & icon
- * - Subtle gliding liquid sheen while saving
- * - Tactile micro-pop, precision stroke-drawn white checkmark, and single shimmer sweep on Saved
+ * Refined blue animated Save pill button with slow, deliberate confirmation animation:
+ * - Studio Cobalt Blue (#2563EB) with crisp pure-white label & icon
+ * - Slow gliding shimmer sweep while saving
+ * - Unhurried spring swell, slow 680ms stroke-drawn checkmark, and slow 950ms light sweep on Saved
  */
 @Composable
 fun AnimatedSaveButton(
@@ -110,20 +110,20 @@ fun AnimatedSaveButton(
             finishSweep.snapTo(0f)
 
             val popJob = launch {
-                confirmScale.animateTo(1.03f, tween(90, easing = PremiumEase))
+                confirmScale.animateTo(1.035f, tween(240, easing = SlowSmoothEase))
                 confirmScale.animateTo(
                     1f,
                     spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessVeryLow
                     )
                 )
             }
             val checkJob = launch {
-                checkProgress.animateTo(1f, tween(260, easing = PremiumEase))
+                checkProgress.animateTo(1f, tween(680, easing = SlowSmoothEase))
             }
             val sweepJob = launch {
-                finishSweep.animateTo(1f, tween(400, easing = PremiumEase))
+                finishSweep.animateTo(1f, tween(950, easing = SlowSmoothEase))
             }
             popJob.join()
             checkJob.join()
@@ -136,10 +136,10 @@ fun AnimatedSaveButton(
 
     val infiniteTransition = rememberInfiniteTransition(label = "save_pill_sheen")
     val savingSheen by infiniteTransition.animateFloat(
-        initialValue = -0.4f,
-        targetValue = 1.4f,
+        initialValue = -0.45f,
+        targetValue = 1.45f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 820, easing = LinearEasing),
+            animation = tween(durationMillis = 1350, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "saving_sheen_pos"
@@ -147,7 +147,7 @@ fun AnimatedSaveButton(
 
     val pressScale by animateFloatAsState(
         targetValue = if (isPressed && enabled && !isSaving) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 85, easing = PremiumEase),
+        animationSpec = tween(durationMillis = 110, easing = SlowSmoothEase),
         label = "save_press_scale"
     )
 
@@ -158,7 +158,7 @@ fun AnimatedSaveButton(
             SaveVisualPhase.READY -> StudioColors.AccentBlue
             SaveVisualPhase.DISABLED -> StudioColors.Surface
         },
-        animationSpec = tween(durationMillis = 180, easing = PremiumEase),
+        animationSpec = tween(durationMillis = 360, easing = SlowSmoothEase),
         label = "save_container_color"
     )
 
@@ -167,17 +167,17 @@ fun AnimatedSaveButton(
             SaveVisualPhase.SAVED, SaveVisualPhase.SAVING, SaveVisualPhase.READY -> StudioColors.AccentWhite
             SaveVisualPhase.DISABLED -> StudioColors.TextSecondary.copy(alpha = 0.45f)
         },
-        animationSpec = tween(durationMillis = 160, easing = PremiumEase),
+        animationSpec = tween(durationMillis = 300, easing = SlowSmoothEase),
         label = "save_content_color"
     )
 
     val borderColor by animateColorAsState(
         targetValue = when (phase) {
             SaveVisualPhase.SAVED, SaveVisualPhase.READY -> StudioColors.AccentBlue
-            SaveVisualPhase.SAVING -> StudioColors.AccentBlueSoft.copy(alpha = 0.5f)
+            SaveVisualPhase.SAVING -> StudioColors.AccentBlueSoft.copy(alpha = 0.55f)
             SaveVisualPhase.DISABLED -> StudioColors.Border
         },
-        animationSpec = tween(durationMillis = 180, easing = PremiumEase),
+        animationSpec = tween(durationMillis = 360, easing = SlowSmoothEase),
         label = "save_border_color"
     )
 
@@ -210,7 +210,7 @@ fun AnimatedSaveButton(
                 }
                 val startX = size.width * (sweepPos - 0.30f)
                 val endX = size.width * (sweepPos + 0.30f)
-                val highlightAlpha = if (phase == SaveVisualPhase.SAVING) 0.18f else 0.34f * (1f - finishSweep.value)
+                val highlightAlpha = if (phase == SaveVisualPhase.SAVING) 0.18f else 0.38f * (1f - finishSweep.value)
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
@@ -228,8 +228,8 @@ fun AnimatedSaveButton(
         AnimatedContent(
             targetState = phase,
             transitionSpec = {
-                (fadeIn(tween(130, easing = PremiumEase)) + scaleIn(initialScale = 0.93f, animationSpec = tween(150, easing = PremiumEase)))
-                    .togetherWith(fadeOut(tween(100)) + scaleOut(targetScale = 0.93f, animationSpec = tween(110)))
+                (fadeIn(tween(260, easing = SlowSmoothEase)) + scaleIn(initialScale = 0.92f, animationSpec = tween(280, easing = SlowSmoothEase)))
+                    .togetherWith(fadeOut(tween(180)) + scaleOut(targetScale = 0.92f, animationSpec = tween(180)))
             },
             label = "save_pill_content"
         ) { currentPhase ->
