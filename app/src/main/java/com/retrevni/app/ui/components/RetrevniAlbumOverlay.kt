@@ -57,7 +57,6 @@ import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.DownloadSimple
 import com.adamglin.phosphoricons.fill.PencilSimple
 import com.adamglin.phosphoricons.fill.Trash
-import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.Trash
@@ -79,7 +78,6 @@ fun RetrevniAlbumOverlay(
     trashedPhotos: List<TrashedPhoto>,
     isLoading: Boolean,
     albumBanner: String?,
-    onRefresh: () -> Unit,
     onEditPhotos: (List<DevicePhoto>) -> Unit,
     onSavePhotos: (List<DevicePhoto>) -> Unit,
     onDeletePhotosToBin: (List<DevicePhoto>) -> Unit,
@@ -205,7 +203,7 @@ fun RetrevniAlbumOverlay(
                             modifier = Modifier.weight(1f)
                         )
 
-                        // Recycle Bin button with badge count
+                        // Recycle Bin button with clean dot indicator
                         Box(contentAlignment = Alignment.TopEnd) {
                             IconButton(onClick = { showingBin = true }) {
                                 Icon(
@@ -218,29 +216,12 @@ fun RetrevniAlbumOverlay(
                             if (trashedPhotos.isNotEmpty()) {
                                 Box(
                                     modifier = Modifier
-                                        .padding(top = 6.dp, end = 6.dp)
-                                        .size(16.dp)
+                                        .padding(top = 10.dp, end = 10.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(StudioColors.AccentBlue),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "${trashedPhotos.size.coerceAtMost(99)}",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                        .background(StudioColors.AccentBlue)
+                                )
                             }
-                        }
-
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = PhosphorIcons.Regular.ArrowClockwise,
-                                contentDescription = "Refresh",
-                                tint = StudioColors.TextSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
                         }
                     }
                 }

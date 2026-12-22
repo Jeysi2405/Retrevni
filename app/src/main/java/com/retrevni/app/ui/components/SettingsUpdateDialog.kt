@@ -29,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,13 +67,6 @@ private sealed interface SettingsSubPage {
     data class Legal(val document: LegalDocument) : SettingsSubPage
 }
 
-/**
- * Full-screen edge-to-edge Settings overlay matching the Inverted Album layout:
- * - App Updates with curly (dot-free) download progress bar
- * - Complete Changelog history (+ / ~ / -) from v1.0.0 to latest
- * - Legal documents (Privacy Policy, Terms of Use, Open Source Licenses)
- * - App name and version footer
- */
 @Composable
 fun SettingsUpdateDialog(
     currentVersion: String,
@@ -101,7 +95,6 @@ fun SettingsUpdateDialog(
     ) {
         when (val page = subPage) {
             SettingsSubPage.Root -> {
-                // Top Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -118,9 +111,8 @@ fun SettingsUpdateDialog(
                     }
                     Text(
                         text = "Settings",
+                        style = MaterialTheme.typography.titleLarge,
                         color = StudioColors.TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -130,133 +122,114 @@ fun SettingsUpdateDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    // === APP UPDATES SECTION ===
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "App Updates",
-                            color = StudioColors.TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    // Section 1: App Updates (rounded outline)
+                    SettingsSectionCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "App Updates",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = StudioColors.TextPrimary
+                            )
 
-                        UpdateStatusBadge(updateState = updateState)
-                    }
+                            UpdateStatusBadge(updateState = updateState)
+                        }
 
-                    when (updateState) {
-                        is UpdateUiState.UpdateAvailable -> {
-                            if (updateState.release.releaseNotes.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Text(
-                                    text = updateState.release.releaseNotes,
-                                    color = StudioColors.TextSecondary,
-                                    fontSize = 13.sp,
-                                    lineHeight = 20.sp
+                        when (updateState) {
+                            is UpdateUiState.UpdateAvailable -> {
+                                if (updateState.release.releaseNotes.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = updateState.release.releaseNotes,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = StudioColors.TextSecondary
+                                    )
+                                }
+                            }
+                            is UpdateUiState.Downloading -> {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                CurlyProgressBar(
+                                    progress = updateState.progress,
+                                    activeColor = StudioColors.AccentBlue,
+                                    trackColor = StudioColors.Border
                                 )
                             }
+                            else -> Unit
                         }
-                        is UpdateUiState.Downloading -> {
+
+                        if (updateState !is UpdateUiState.Downloading) {
                             Spacer(modifier = Modifier.height(16.dp))
-                            CurlyProgressBar(
-                                progress = updateState.progress,
-                                activeColor = StudioColors.AccentBlue,
-                                trackColor = StudioColors.Border
+                            UpdateActionButton(
+                                updateState = updateState,
+                                onCheckUpdates = onCheckUpdates,
+                                onDownloadAndInstall = onDownloadAndInstall,
+                                onInstallDownloaded = onInstallDownloaded
                             )
                         }
-                        else -> Unit
                     }
 
-                    if (updateState !is UpdateUiState.Downloading) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        UpdateActionButton(
-                            updateState = updateState,
-                            onCheckUpdates = onCheckUpdates,
-                            onDownloadAndInstall = onDownloadAndInstall,
-                            onInstallDownloaded = onInstallDownloaded
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-                    HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // === HISTORY SECTION ===
-                    Text(
-                        text = "History",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    SettingsNavigationRow(
-                        title = "Changelog",
-                        trailingLabel = "v1.0.0 – v$currentVersion",
-                        leadingIcon = {
-                            Icon(
-                                imageVector = PhosphorIcons.Regular.ClockCounterClockwise,
-                                contentDescription = null,
-                                tint = StudioColors.TextPrimary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        },
-                        onClick = { subPage = SettingsSubPage.Changelog }
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-                    HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    // === LEGAL SECTION ===
-                    Text(
-                        text = "Legal",
-                        color = StudioColors.TextSecondary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    AppHistoryAndLegal.legalDocuments.forEach { doc ->
+                    // Section 2: History / Changelog (rounded outline, no hint text)
+                    SettingsSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                         SettingsNavigationRow(
-                            title = doc.title,
-                            trailingLabel = null,
+                            title = "Changelog",
                             leadingIcon = {
                                 Icon(
-                                    imageVector = PhosphorIcons.Regular.FileText,
+                                    imageVector = PhosphorIcons.Regular.ClockCounterClockwise,
                                     contentDescription = null,
                                     tint = StudioColors.TextPrimary,
                                     modifier = Modifier.size(19.dp)
                                 )
                             },
-                            onClick = { subPage = SettingsSubPage.Legal(doc) }
+                            onClick = { subPage = SettingsSubPage.Changelog }
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(36.dp))
+                    // Section 3: Legal (rounded outline)
+                    SettingsSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                        AppHistoryAndLegal.legalDocuments.forEachIndexed { index, doc ->
+                            SettingsNavigationRow(
+                                title = doc.title,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = PhosphorIcons.Regular.FileText,
+                                        contentDescription = null,
+                                        tint = StudioColors.TextPrimary,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                },
+                                onClick = { subPage = SettingsSubPage.Legal(doc) }
+                            )
+                            if (index < AppHistoryAndLegal.legalDocuments.lastIndex) {
+                                HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
 
                     // App Name & Version Footer
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 12.dp),
+                            .padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = "Retrevni",
-                            color = StudioColors.TextPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StudioColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = "Version $currentVersion",
-                            color = StudioColors.TextSecondary,
-                            fontSize = 12.sp
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioColors.TextSecondary
                         )
                     }
                 }
@@ -279,9 +252,8 @@ fun SettingsUpdateDialog(
                     }
                     Text(
                         text = "Changelog",
-                        color = StudioColors.TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleLarge,
+                        color = StudioColors.TextPrimary
                     )
                 }
 
@@ -290,18 +262,17 @@ fun SettingsUpdateDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     AppHistoryAndLegal.fullChangelog.forEach { release ->
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsSectionCard {
                             Text(
                                 text = "v${release.version}",
-                                color = StudioColors.TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.titleMedium,
+                                color = StudioColors.TextPrimary
                             )
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 release.entries.forEach { entry ->
                                     val prefixColor = when (entry.kind) {
@@ -315,23 +286,20 @@ fun SettingsUpdateDialog(
                                     ) {
                                         Text(
                                             text = entry.kind.prefix,
+                                            style = MaterialTheme.typography.titleSmall,
                                             color = prefixColor,
-                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold,
                                             modifier = Modifier.width(18.dp)
                                         )
                                         Text(
                                             text = entry.text,
+                                            style = MaterialTheme.typography.bodyMedium,
                                             color = StudioColors.TextSecondary,
-                                            fontSize = 13.sp,
-                                            lineHeight = 19.sp,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -355,9 +323,8 @@ fun SettingsUpdateDialog(
                     }
                     Text(
                         text = page.document.title,
-                        color = StudioColors.TextPrimary,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleLarge,
+                        color = StudioColors.TextPrimary
                     )
                 }
 
@@ -366,18 +333,38 @@ fun SettingsUpdateDialog(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
-                    Text(
-                        text = page.document.body,
-                        color = StudioColors.TextSecondary,
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
+                    SettingsSectionCard {
+                        Text(
+                            text = page.document.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = StudioColors.TextSecondary,
+                            lineHeight = 21.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(20.dp))
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    content: @Composable () -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, shape)
+            .padding(contentPadding)
+    ) {
+        content()
     }
 }
 
@@ -396,8 +383,8 @@ private fun UpdateStatusBadge(updateState: UpdateUiState) {
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Checking",
-                    color = StudioColors.TextSecondary,
-                    fontSize = 12.sp
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioColors.TextSecondary
                 )
             }
         }
@@ -413,9 +400,8 @@ private fun UpdateStatusBadge(updateState: UpdateUiState) {
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = "Up to date",
-                    color = StudioColors.AccentBlueSoft,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioColors.AccentBlueSoft
                 )
             }
         }
@@ -428,8 +414,8 @@ private fun UpdateStatusBadge(updateState: UpdateUiState) {
                 if (updateState.release.apkSizeBytes > 0L) {
                     Text(
                         text = formatMb(updateState.release.apkSizeBytes),
-                        color = StudioColors.TextSecondary,
-                        fontSize = 11.sp
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StudioColors.TextSecondary
                     )
                 }
                 Box(
@@ -441,8 +427,8 @@ private fun UpdateStatusBadge(updateState: UpdateUiState) {
                 ) {
                     Text(
                         text = "v${updateState.release.versionName}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = StudioColors.AccentBlueSoft,
-                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -453,26 +439,24 @@ private fun UpdateStatusBadge(updateState: UpdateUiState) {
             val percent = (updateState.progress * 100).toInt().coerceIn(0, 100)
             Text(
                 text = "$percent%",
-                color = StudioColors.AccentBlueSoft,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
+                style = MaterialTheme.typography.labelMedium,
+                color = StudioColors.AccentBlueSoft
             )
         }
 
         is UpdateUiState.ReadyToInstall -> {
             Text(
                 text = "Ready",
-                color = StudioColors.AccentBlueSoft,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
+                style = MaterialTheme.typography.labelMedium,
+                color = StudioColors.AccentBlueSoft
             )
         }
 
         is UpdateUiState.Error -> {
             Text(
                 text = updateState.message,
-                color = StudioColors.Danger,
-                fontSize = 12.sp
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.Danger
             )
         }
     }
@@ -500,7 +484,7 @@ private fun UpdateActionButton(
             ) {
                 Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Check for Updates", fontWeight = FontWeight.SemiBold)
+                Text("Check for Updates", style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -517,7 +501,7 @@ private fun UpdateActionButton(
             ) {
                 Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Check for Updates", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("Check for Updates", style = MaterialTheme.typography.titleSmall)
             }
         }
 
@@ -536,7 +520,7 @@ private fun UpdateActionButton(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Update to v${updateState.release.versionName}",
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.labelLarge
                 )
             }
         }
@@ -554,7 +538,7 @@ private fun UpdateActionButton(
             ) {
                 Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Install", fontWeight = FontWeight.SemiBold)
+                Text("Install", style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -565,35 +549,25 @@ private fun UpdateActionButton(
 @Composable
 private fun SettingsNavigationRow(
     title: String,
-    trailingLabel: String?,
     leadingIcon: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 14.dp, horizontal = 4.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         leadingIcon()
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
-            color = StudioColors.TextPrimary,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Medium,
+            color = StudioColors.TextPrimary,
             modifier = Modifier.weight(1f)
         )
-        if (trailingLabel != null) {
-            Text(
-                text = trailingLabel,
-                color = StudioColors.TextSecondary,
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-        }
         Icon(
             imageVector = PhosphorIcons.Regular.CaretRight,
             contentDescription = null,

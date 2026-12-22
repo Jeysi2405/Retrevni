@@ -176,9 +176,6 @@ class MainActivity : ComponentActivity() {
                     onRequestPhotoAccess = {
                         photoAccessLauncher.launch(requiredPhotoPermissions())
                     },
-                    onRefreshDevicePhotos = {
-                        studioViewModel.refreshDevicePhotos()
-                    },
                     onConfirmPickedPhotos = { uris ->
                         studioViewModel.addPhotos(uris)
                         studioViewModel.closePhotoPicker()
@@ -191,9 +188,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onCloseAlbum = {
                         studioViewModel.closeAlbum()
-                    },
-                    onRefreshAlbum = {
-                        studioViewModel.refreshAlbumPhotos()
                     },
                     onEditAlbumPhotos = { photos ->
                         studioViewModel.editAlbumPhotos(photos)

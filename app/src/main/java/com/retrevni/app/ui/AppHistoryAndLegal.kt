@@ -25,6 +25,17 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "1.8.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "App name in the top-left corner of the main screen"),
+                ChangeEntry(ChangeKind.ADDED, "Rounded outlines around every section in Settings"),
+                ChangeEntry(ChangeKind.CHANGED, "Replaced the Recycle Bin number badge with a clean dot indicator"),
+                ChangeEntry(ChangeKind.CHANGED, "Standardized DM Sans typography scale across all screens"),
+                ChangeEntry(ChangeKind.REMOVED, "Manual refresh buttons from the album and photo selector"),
+                ChangeEntry(ChangeKind.REMOVED, "Version range hint text on the Changelog row"),
+            )
+        ),
+        VersionChangelog(
             version = "1.7.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Full-screen Settings screen with complete changelog history and legal documents"),

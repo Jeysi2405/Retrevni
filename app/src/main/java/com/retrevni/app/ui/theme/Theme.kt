@@ -1,13 +1,17 @@
 package com.retrevni.app.ui.theme
 
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.retrevni.app.R
 
 object StudioColors {
@@ -31,24 +35,84 @@ val DmSansFontFamily = FontFamily(
     Font(R.font.dm_sans_bold, FontWeight.Bold),
 )
 
-private val DefaultTypography = Typography()
-
 val RetrevniTypography = Typography(
-    displayLarge = DefaultTypography.displayLarge.copy(fontFamily = DmSansFontFamily),
-    displayMedium = DefaultTypography.displayMedium.copy(fontFamily = DmSansFontFamily),
-    displaySmall = DefaultTypography.displaySmall.copy(fontFamily = DmSansFontFamily),
-    headlineLarge = DefaultTypography.headlineLarge.copy(fontFamily = DmSansFontFamily),
-    headlineMedium = DefaultTypography.headlineMedium.copy(fontFamily = DmSansFontFamily),
-    headlineSmall = DefaultTypography.headlineSmall.copy(fontFamily = DmSansFontFamily),
-    titleLarge = DefaultTypography.titleLarge.copy(fontFamily = DmSansFontFamily),
-    titleMedium = DefaultTypography.titleMedium.copy(fontFamily = DmSansFontFamily),
-    titleSmall = DefaultTypography.titleSmall.copy(fontFamily = DmSansFontFamily),
-    bodyLarge = DefaultTypography.bodyLarge.copy(fontFamily = DmSansFontFamily),
-    bodyMedium = DefaultTypography.bodyMedium.copy(fontFamily = DmSansFontFamily),
-    bodySmall = DefaultTypography.bodySmall.copy(fontFamily = DmSansFontFamily),
-    labelLarge = DefaultTypography.labelLarge.copy(fontFamily = DmSansFontFamily),
-    labelMedium = DefaultTypography.labelMedium.copy(fontFamily = DmSansFontFamily),
-    labelSmall = DefaultTypography.labelSmall.copy(fontFamily = DmSansFontFamily),
+    displayLarge = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.6).sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.3).sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.2).sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = (-0.1).sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 13.sp,
+        lineHeight = 19.sp,
+        letterSpacing = 0.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.1.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = DmSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.1.sp
+    ),
 )
 
 private val DarkStudioColorScheme = darkColorScheme(
@@ -71,7 +135,12 @@ private val DarkStudioColorScheme = darkColorScheme(
 fun RetrevniTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = DarkStudioColorScheme,
-        typography = RetrevniTypography,
-        content = content
-    )
+        typography = RetrevniTypography
+    ) {
+        CompositionLocalProvider(
+            LocalTextStyle provides RetrevniTypography.bodyLarge
+        ) {
+            content()
+        }
+    }
 }

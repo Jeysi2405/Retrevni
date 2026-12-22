@@ -66,7 +66,6 @@ import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.Images
-import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.CaretDown
 import com.adamglin.phosphoricons.regular.Check
@@ -81,7 +80,6 @@ fun InAppPhotoPickerDialog(
     hasFullAccess: Boolean,
     hasAnyAccess: Boolean,
     onRequestAccess: () -> Unit,
-    onRefresh: () -> Unit,
     onConfirmSelection: (List<Uri>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -256,17 +254,6 @@ fun InAppPhotoPickerDialog(
                         color = StudioColors.TextSecondary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
-                    )
-                }
-            }
-
-            if (hasAnyAccess) {
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = PhosphorIcons.Regular.ArrowClockwise,
-                        contentDescription = "Refresh",
-                        tint = StudioColors.TextSecondary,
-                        modifier = Modifier.size(20.dp)
                     )
                 }
             }

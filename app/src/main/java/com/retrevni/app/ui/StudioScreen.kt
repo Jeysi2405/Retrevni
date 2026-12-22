@@ -98,12 +98,10 @@ fun StudioScreen(
     hasAnyPhotoAccess: Boolean,
     onPickPhotos: () -> Unit,
     onRequestPhotoAccess: () -> Unit,
-    onRefreshDevicePhotos: () -> Unit,
     onConfirmPickedPhotos: (List<Uri>) -> Unit,
     onClosePhotoPicker: () -> Unit,
     onOpenAlbum: () -> Unit,
     onCloseAlbum: () -> Unit,
-    onRefreshAlbum: () -> Unit,
     onEditAlbumPhotos: (List<DevicePhoto>) -> Unit,
     onSaveAlbumPhotos: (List<DevicePhoto>) -> Unit,
     onDeleteAlbumPhotosToBin: (List<DevicePhoto>) -> Unit,
@@ -222,7 +220,6 @@ fun StudioScreen(
                     hasFullAccess = hasFullPhotoAccess,
                     hasAnyAccess = hasAnyPhotoAccess,
                     onRequestAccess = onRequestPhotoAccess,
-                    onRefresh = onRefreshDevicePhotos,
                     onConfirmSelection = onConfirmPickedPhotos,
                     onDismiss = onClosePhotoPicker
                 )
@@ -238,7 +235,6 @@ fun StudioScreen(
                     trashedPhotos = uiState.trashedPhotos,
                     isLoading = uiState.isLoadingAlbum,
                     albumBanner = uiState.albumBanner,
-                    onRefresh = onRefreshAlbum,
                     onEditPhotos = onEditAlbumPhotos,
                     onSavePhotos = onSaveAlbumPhotos,
                     onDeletePhotosToBin = onDeleteAlbumPhotosToBin,
@@ -282,14 +278,21 @@ private fun EmptyStudioHome(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Minimal top bar: Settings top-right only
+        // Minimal top bar: App name top-left, Settings top-right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Text(
+                text = "Retrevni",
+                color = StudioColors.TextPrimary,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.4).sp
+            )
             IconButton(onClick = onOpenSettings) {
                 Icon(
                     imageVector = PhosphorIcons.Regular.GearSix,
