@@ -6,6 +6,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,7 +22,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -98,11 +103,15 @@ import com.retrevni.app.storage.ThemeMode
 import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
+import com.retrevni.app.ui.components.InteractiveIconButton
 import com.retrevni.app.ui.components.LightThemeDotBackground
 import com.retrevni.app.ui.components.LightningProgressBar
+import com.retrevni.app.ui.components.OutlinedThreeDotButton
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
 import com.retrevni.app.ui.components.SaveConfettiOverlay
 import com.retrevni.app.ui.components.SettingsUpdateDialog
+import com.retrevni.app.ui.components.springPressScale
+import com.retrevni.app.ui.components.staggeredPopEntrance
 import com.retrevni.app.ui.theme.StudioColors
 import java.io.File
 
@@ -174,13 +183,24 @@ fun StudioScreen(
                 targetState = rootStage,
                 transitionSpec = {
                     val enteringStudio = targetState != RootStage.HOME && initialState == RootStage.HOME
-                    val yOffset = if (enteringStudio) 28 else -28
-                    (fadeIn(tween(220, easing = SnappyEase)) +
-                        scaleIn(initialScale = 0.98f, animationSpec = tween(220, easing = SnappyEase)) +
-                        slideInVertically(tween(220, easing = SnappyEase)) { yOffset })
+                    val yOffset = if (enteringStudio) 48 else -48
+                    (fadeIn(tween(240, easing = SnappyEase)) +
+                        scaleIn(
+                            initialScale = 0.94f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) +
+                        slideInVertically(
+                            spring(
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            )
+                        ) { yOffset })
                         .togetherWith(
-                            fadeOut(tween(160)) +
-                                scaleOut(targetScale = 0.985f, animationSpec = tween(160))
+                            fadeOut(tween(170)) +
+                                scaleOut(targetScale = 0.95f, animationSpec = tween(170))
                         )
                 },
                 label = "root_stage_transition",
@@ -260,8 +280,14 @@ fun StudioScreen(
             }
             AnimatedVisibility(
                 visible = inspected != null,
-                enter = fadeIn(tween(190)) + scaleIn(initialScale = 0.96f, animationSpec = tween(210, easing = SnappyEase)),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.96f, animationSpec = tween(160))
+                enter = fadeIn(tween(200)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
             ) {
                 if (inspected != null) {
                     InspectPhotoOverlay(
@@ -282,8 +308,13 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isPhotoPickerOpen,
-                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
-                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
             ) {
                 InAppPhotoPickerDialog(
                     devicePhotos = uiState.devicePhotos,
@@ -298,8 +329,13 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isAlbumOpen,
-                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
-                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
             ) {
                 RetrevniAlbumOverlay(
                     albumTitle = uiState.preferences.albumTitle,
@@ -320,8 +356,13 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isSettingsOpen,
-                enter = slideInVertically(tween(220, easing = SnappyEase)) { it / 8 } + fadeIn(tween(190)),
-                exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
+                enter = slideInVertically(
+                    spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
+                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
             ) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
@@ -369,16 +410,16 @@ private fun EmptyStudioHome(
                 text = "Retrevni",
                 style = MaterialTheme.typography.titleLarge,
                 color = StudioColors.TextPrimary,
-                fontSize = 20.sp
+                fontSize = 20.sp,
+                modifier = Modifier.staggeredPopEntrance(delayMillis = 0, slideOffsetPx = 14f)
             )
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.GearSix,
-                    contentDescription = "Settings",
-                    tint = StudioColors.TextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            InteractiveIconButton(
+                icon = PhosphorIcons.Regular.GearSix,
+                contentDescription = "Settings",
+                tint = StudioColors.TextSecondary,
+                rotateOnClickDegrees = 60f,
+                onClick = onOpenSettings
+            )
         }
 
         Column(
@@ -387,8 +428,20 @@ private fun EmptyStudioHome(
                 .padding(horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            val pickInteraction = remember { MutableInteractionSource() }
+            val pickPressed by pickInteraction.collectIsPressedAsState()
+            val pickIconScale by animateFloatAsState(
+                targetValue = if (pickPressed) 1.18f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "home_pick_icon_scale"
+            )
+
             Button(
                 onClick = onPickPhotos,
+                interactionSource = pickInteraction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.PrimaryButtonBg,
@@ -398,11 +451,18 @@ private fun EmptyStudioHome(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
+                    .staggeredPopEntrance(delayMillis = 40, slideOffsetPx = 28f)
+                    .springPressScale(pickInteraction, pressedScale = 0.93f)
             ) {
                 Icon(
                     imageVector = PhosphorIcons.Fill.Images,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            scaleX = pickIconScale
+                            scaleY = pickIconScale
+                        }
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -412,8 +472,20 @@ private fun EmptyStudioHome(
                 )
             }
 
+            val albumInteraction = remember { MutableInteractionSource() }
+            val albumPressed by albumInteraction.collectIsPressedAsState()
+            val albumIconScale by animateFloatAsState(
+                targetValue = if (albumPressed) 1.18f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "home_album_icon_scale"
+            )
+
             Button(
                 onClick = onOpenAlbum,
+                interactionSource = albumInteraction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.PrimaryButtonBg,
@@ -423,11 +495,18 @@ private fun EmptyStudioHome(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp)
+                    .staggeredPopEntrance(delayMillis = 100, slideOffsetPx = 28f)
+                    .springPressScale(albumInteraction, pressedScale = 0.93f)
             ) {
                 Icon(
                     imageVector = PhosphorIcons.Regular.Images,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            scaleX = albumIconScale
+                            scaleY = albumIconScale
+                        }
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -478,14 +557,13 @@ private fun SinglePhotoStudio(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            IconButton(onClick = onBack, enabled = !photo.isSaving) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.ArrowLeft,
-                    contentDescription = "Back",
-                    tint = StudioColors.TextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            InteractiveIconButton(
+                icon = PhosphorIcons.Regular.ArrowLeft,
+                contentDescription = "Back",
+                enabled = !photo.isSaving,
+                nudgeXOnPressPx = -6f,
+                onClick = onBack
+            )
 
             StudioOverflowMenu(
                 enabled = !photo.isSaving,
@@ -563,8 +641,19 @@ private fun SinglePhotoStudio(
                 label = "single_dock_action"
             ) { inverted ->
                 if (!inverted) {
+                    val invertInteraction = remember { MutableInteractionSource() }
+                    val invertPressed by invertInteraction.collectIsPressedAsState()
+                    val invertIconScale by animateFloatAsState(
+                        targetValue = if (invertPressed) 1.20f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "single_invert_icon_pop"
+                    )
                     Button(
                         onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
+                        interactionSource = invertInteraction,
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StudioColors.PrimaryButtonBg,
@@ -574,11 +663,17 @@ private fun SinglePhotoStudio(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp)
+                            .springPressScale(invertInteraction, pressedScale = 0.93f)
                     ) {
                         Icon(
                             imageVector = PhosphorIcons.Fill.FlipHorizontal,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .graphicsLayer {
+                                    scaleX = invertIconScale
+                                    scaleY = invertIconScale
+                                }
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -653,8 +748,23 @@ private fun ResetPillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    var spinDegrees by remember { mutableFloatStateOf(0f) }
+    val animatedSpin by animateFloatAsState(
+        targetValue = spinDegrees,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "reset_icon_spin"
+    )
+
     Button(
-        onClick = onClick,
+        onClick = {
+            spinDegrees -= 360f
+            onClick()
+        },
+        interactionSource = interactionSource,
         enabled = enabled,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
@@ -664,12 +774,18 @@ private fun ResetPillButton(
             disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
         ),
         contentPadding = PaddingValues(horizontal = 20.dp),
-        modifier = modifier.height(54.dp)
+        modifier = modifier
+            .height(54.dp)
+            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.92f)
     ) {
         Icon(
             imageVector = PhosphorIcons.Regular.ArrowCounterClockwise,
             contentDescription = null,
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    rotationZ = animatedSpin
+                }
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
@@ -677,6 +793,13 @@ private fun ResetPillButton(
             style = MaterialTheme.typography.labelLarge
         )
     }
+}
+
+private enum class ToolIconMotion {
+    FLIP_V,
+    ROTATE_90,
+    FLIP_H,
+    SPLIT_POP,
 }
 
 @Composable
@@ -703,6 +826,7 @@ private fun TwoColumnToolsGrid(
                 label = "Flip V",
                 active = false,
                 enabled = enabled,
+                iconMotion = ToolIconMotion.FLIP_V,
                 onClick = onFlipV,
                 modifier = Modifier.weight(1f)
             )
@@ -711,12 +835,23 @@ private fun TwoColumnToolsGrid(
                 label = "Rotate",
                 active = false,
                 enabled = enabled,
+                iconMotion = ToolIconMotion.ROTATE_90,
                 onClick = onRotate90,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        if (isTransformed) {
+        AnimatedVisibility(
+            visible = isTransformed,
+            enter = fadeIn(tween(180)) + scaleIn(
+                initialScale = 0.94f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                )
+            ),
+            exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.95f)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -726,6 +861,7 @@ private fun TwoColumnToolsGrid(
                     label = "Flip H",
                     active = false,
                     enabled = enabled,
+                    iconMotion = ToolIconMotion.FLIP_H,
                     onClick = onFlipH,
                     modifier = Modifier.weight(1f)
                 )
@@ -734,6 +870,7 @@ private fun TwoColumnToolsGrid(
                     label = "Split",
                     active = splitCompareEnabled,
                     enabled = enabled,
+                    iconMotion = ToolIconMotion.SPLIT_POP,
                     onClick = onToggleSplit,
                     modifier = Modifier.weight(1f)
                 )
@@ -748,29 +885,100 @@ private fun ToolGridButton(
     label: String,
     active: Boolean,
     enabled: Boolean,
+    iconMotion: ToolIconMotion,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (active) StudioColors.AccentBlue else StudioColors.Surface
-    val border = if (active) StudioColors.AccentBlue else StudioColors.Border
-    val fg = if (active) Color.White else StudioColors.TextPrimary
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var tapCount by remember { mutableStateOf(0) }
+
+    val bg by animateColorAsState(
+        targetValue = if (active) StudioColors.AccentBlue else StudioColors.Surface,
+        animationSpec = tween(200),
+        label = "tool_bg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (active) StudioColors.AccentBlue else StudioColors.Border,
+        animationSpec = tween(200),
+        label = "tool_border"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) Color.White else StudioColors.TextPrimary,
+        animationSpec = tween(200),
+        label = "tool_fg"
+    )
+
+    val rotZ by animateFloatAsState(
+        targetValue = if (iconMotion == ToolIconMotion.ROTATE_90) tapCount * 90f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tool_rot_z"
+    )
+    val rotX by animateFloatAsState(
+        targetValue = if (iconMotion == ToolIconMotion.FLIP_V) tapCount * 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tool_rot_x"
+    )
+    val rotY by animateFloatAsState(
+        targetValue = if (iconMotion == ToolIconMotion.FLIP_H) tapCount * 180f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "tool_rot_y"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = when {
+            isPressed && enabled -> 1.18f
+            iconMotion == ToolIconMotion.SPLIT_POP && active -> 1.12f
+            else -> 1f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tool_icon_scale"
+    )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
             .height(46.dp)
+            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.91f)
             .clip(CircleShape)
             .background(bg)
             .border(1.dp, border, CircleShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = {
+                    tapCount++
+                    onClick()
+                }
+            )
             .padding(horizontal = 14.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = fg,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier
+                .size(17.dp)
+                .graphicsLayer {
+                    rotationZ = rotZ
+                    rotationX = rotX
+                    rotationY = rotY
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
@@ -949,16 +1157,15 @@ private fun BatchPhotoStudio(
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onBack, enabled = !uiState.isSavingAny) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.ArrowLeft,
-                    contentDescription = "Back",
-                    tint = StudioColors.TextPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            InteractiveIconButton(
+                icon = PhosphorIcons.Regular.ArrowLeft,
+                contentDescription = "Back",
+                enabled = !uiState.isSavingAny,
+                nudgeXOnPressPx = -6f,
+                onClick = onBack
+            )
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1051,8 +1258,10 @@ private fun BatchPhotoStudio(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (multiInvertedMode) {
+                val undoInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(
                     onClick = onUndoSelected,
+                    interactionSource = undoInteraction,
                     enabled = uiState.selectedInvertedCount > 0 && !uiState.isSavingAny,
                     shape = CircleShape,
                     border = BorderStroke(1.dp, StudioColors.Border),
@@ -1065,6 +1274,11 @@ private fun BatchPhotoStudio(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
+                        .springPressScale(
+                            undoInteraction,
+                            enabled = uiState.selectedInvertedCount > 0 && !uiState.isSavingAny,
+                            pressedScale = 0.93f
+                        )
                 ) {
                     Icon(
                         imageVector = PhosphorIcons.Regular.ArrowCounterClockwise,
@@ -1101,8 +1315,10 @@ private fun BatchPhotoStudio(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!uiState.allInverted) {
+                        val invertAllInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = onInvertAll,
+                            interactionSource = invertAllInteraction,
                             enabled = !uiState.isSavingAny,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
@@ -1113,6 +1329,7 @@ private fun BatchPhotoStudio(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(54.dp)
+                                .springPressScale(invertAllInteraction, enabled = !uiState.isSavingAny, pressedScale = 0.93f)
                         ) {
                             Icon(
                                 imageVector = PhosphorIcons.Fill.FlipHorizontal,
@@ -1153,14 +1370,11 @@ private fun StudioOverflowMenu(
     var expanded by remember { mutableStateOf(false) }
 
     Box {
-        IconButton(onClick = { expanded = true }, enabled = enabled) {
-            Icon(
-                imageVector = PhosphorIcons.Regular.DotsThreeVertical,
-                contentDescription = "Menu",
-                tint = StudioColors.TextPrimary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        OutlinedThreeDotButton(
+            expanded = expanded,
+            enabled = enabled,
+            onClick = { expanded = true }
+        )
 
         DropdownMenu(
             expanded = expanded,
@@ -1438,14 +1652,12 @@ private fun InspectPhotoOverlay(
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = PhosphorIcons.Regular.ArrowLeft,
-                        contentDescription = "Back",
-                        tint = StudioColors.TextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                InteractiveIconButton(
+                    icon = PhosphorIcons.Regular.ArrowLeft,
+                    contentDescription = "Back",
+                    nudgeXOnPressPx = -6f,
+                    onClick = onDismiss
+                )
             }
 
             FittedPhotoStage(
@@ -1505,8 +1717,10 @@ private fun InspectPhotoOverlay(
                     label = "inspect_dock_action"
                 ) { inverted ->
                     if (!inverted) {
+                        val inspectInvertInteraction = remember { MutableInteractionSource() }
                         Button(
                             onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
+                            interactionSource = inspectInvertInteraction,
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = StudioColors.PrimaryButtonBg,
@@ -1516,6 +1730,7 @@ private fun InspectPhotoOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(54.dp)
+                                .springPressScale(inspectInvertInteraction, pressedScale = 0.93f)
                         ) {
                             Icon(PhosphorIcons.Fill.FlipHorizontal, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))

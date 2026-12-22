@@ -274,20 +274,20 @@ fun FlipCardPhoto(
                         }
                     }
             ) {
-                // Subtle outer contrast shadow line + crisp pure white vertical outline
-                Box(
-                    modifier = Modifier
-                        .offset { IntOffset(dividerX - 2, 0) }
-                        .width(4.dp)
-                        .fillMaxHeight()
-                        .background(Color.Black.copy(alpha = 0.35f))
-                )
+                // Razor-thin contrast shadow + crisp hairline white vertical outline
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(dividerX - 1, 0) }
-                        .width(2.dp)
+                        .width(1.75.dp)
                         .fillMaxHeight()
-                        .background(Color.White.copy(alpha = 0.96f))
+                        .background(Color.Black.copy(alpha = 0.28f))
+                )
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dividerX, 0) }
+                        .width(0.9.dp)
+                        .fillMaxHeight()
+                        .background(Color.White.copy(alpha = 0.95f))
                 )
             }
         } else {

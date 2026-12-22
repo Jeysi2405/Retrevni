@@ -25,6 +25,19 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.2.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Mini-dot grid background on Dark Mode matching Light Mode"),
+                ChangeEntry(ChangeKind.ADDED, "Rounded outline on the three-dot menu button with rotation animation"),
+                ChangeEntry(ChangeKind.ADDED, "Interactive spring bounce, icon motion, and fluid screen animations across the entire app"),
+                ChangeEntry(ChangeKind.ADDED, "Pinch-to-zoom 2, 3, or 4 column grid switching in the photo picker"),
+                ChangeEntry(ChangeKind.CHANGED, "Made Edit and Delete visible in Albums and moved Save into the three-dot menu"),
+                ChangeEntry(ChangeKind.CHANGED, "Added clean spacing between the photo folder button and dropdown menu"),
+                ChangeEntry(ChangeKind.CHANGED, "Replaced the photo picker bottom bar with a floating Cancel & Select nav bar using a regular check icon"),
+                ChangeEntry(ChangeKind.CHANGED, "Made the Split Compare divider outline thinner"),
+            )
+        ),
+        VersionChangelog(
             version = "2.1.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Dedicated Split Compare slider directly below the photo"),

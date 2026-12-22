@@ -2,10 +2,21 @@ package com.retrevni.app.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -13,6 +24,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -125,13 +139,18 @@ fun SettingsUpdateDialog(
                 targetState = subPage,
                 transitionSpec = {
                     val forward = targetState != SettingsSubPage.Root
-                    (slideInHorizontally(tween(220, easing = subPageEase)) { fullWidth ->
-                        if (forward) fullWidth / 10 else -fullWidth / 10
-                    } + fadeIn(tween(200)))
+                    (slideInHorizontally(
+                        spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ) { fullWidth ->
+                        if (forward) fullWidth / 6 else -fullWidth / 6
+                    } + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = subPageEase)) + fadeIn(tween(200)))
                         .togetherWith(
-                            slideOutHorizontally(tween(180, easing = subPageEase)) { fullWidth ->
-                                if (forward) -fullWidth / 10 else fullWidth / 10
-                            } + fadeOut(tween(150))
+                            slideOutHorizontally(tween(190, easing = subPageEase)) { fullWidth ->
+                                if (forward) -fullWidth / 6 else fullWidth / 6
+                            } + scaleOut(targetScale = 0.96f) + fadeOut(tween(150))
                         )
                 },
                 label = "settings_subpage_transition",
@@ -173,21 +192,35 @@ fun SettingsUpdateDialog(
                                     ) {
                                         ThemeMode.entries.forEach { mode ->
                                             val selected = preferences.themeMode == mode
+                                            val modeInteraction = remember { MutableInteractionSource() }
+                                            val pillBg by animateColorAsState(
+                                                targetValue = if (selected) StudioColors.AccentBlue else Color.Transparent,
+                                                animationSpec = tween(220),
+                                                label = "theme_pill_bg"
+                                            )
+                                            val pillFg by animateColorAsState(
+                                                targetValue = if (selected) Color.White else StudioColors.TextSecondary,
+                                                animationSpec = tween(200),
+                                                label = "theme_pill_fg"
+                                            )
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
+                                                    .springPressScale(modeInteraction, pressedScale = 0.91f)
                                                     .clip(CircleShape)
-                                                    .background(
-                                                        if (selected) StudioColors.AccentBlue else Color.Transparent
+                                                    .background(pillBg)
+                                                    .clickable(
+                                                        interactionSource = modeInteraction,
+                                                        indication = null,
+                                                        onClick = { onSelectThemeMode(mode) }
                                                     )
-                                                    .clickable { onSelectThemeMode(mode) }
                                                     .padding(vertical = 10.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Text(
                                                     text = mode.label,
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    color = if (selected) Color.White else StudioColors.TextSecondary
+                                                    color = pillFg
                                                 )
                                             }
                                         }
@@ -464,14 +497,14 @@ private fun SettingsTopBar(
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack, enabled = backEnabled) {
-            Icon(
-                imageVector = PhosphorIcons.Regular.ArrowLeft,
-                contentDescription = "Back",
-                tint = StudioColors.TextPrimary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
+        InteractiveIconButton(
+            icon = PhosphorIcons.Regular.ArrowLeft,
+            contentDescription = "Back",
+            enabled = backEnabled,
+            nudgeXOnPressPx = -6f,
+            onClick = onBack
+        )
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -600,20 +633,44 @@ private fun UpdateActionButton(
     onDownloadAndInstall: () -> Unit,
     onInstallDownloaded: (File) -> Unit,
 ) {
+    val actionInteraction = remember { MutableInteractionSource() }
+    val spinTransition = rememberInfiniteTransition(label = "checking_spin")
+    val checkingSpin by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "checking_spin_deg"
+    )
+
     when (updateState) {
         UpdateUiState.Idle, UpdateUiState.Checking -> {
+            val isChecking = updateState is UpdateUiState.Checking
             Button(
                 onClick = onCheckUpdates,
-                enabled = updateState !is UpdateUiState.Checking,
+                interactionSource = actionInteraction,
+                enabled = !isChecking,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.PrimaryButtonBg,
                     contentColor = StudioColors.PrimaryButtonFg
                 ),
                 contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .springPressScale(actionInteraction, enabled = !isChecking, pressedScale = 0.93f)
             ) {
-                Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(17.dp))
+                Icon(
+                    imageVector = PhosphorIcons.Regular.ArrowClockwise,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(17.dp)
+                        .graphicsLayer {
+                            rotationZ = if (isChecking) checkingSpin else 0f
+                        }
+                )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Check for Updates", style = MaterialTheme.typography.labelLarge)
             }
@@ -622,13 +679,16 @@ private fun UpdateActionButton(
         is UpdateUiState.UpToDate, is UpdateUiState.Error -> {
             OutlinedButton(
                 onClick = onCheckUpdates,
+                interactionSource = actionInteraction,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, StudioColors.Border),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = StudioColors.TextPrimary
                 ),
                 contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .springPressScale(actionInteraction, pressedScale = 0.93f)
             ) {
                 Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
@@ -639,13 +699,16 @@ private fun UpdateActionButton(
         is UpdateUiState.UpdateAvailable -> {
             Button(
                 onClick = onDownloadAndInstall,
+                interactionSource = actionInteraction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.AccentBlue,
                     contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .springPressScale(actionInteraction, pressedScale = 0.93f)
             ) {
                 Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
@@ -659,13 +722,16 @@ private fun UpdateActionButton(
         is UpdateUiState.ReadyToInstall -> {
             Button(
                 onClick = { onInstallDownloaded(updateState.apkFile) },
+                interactionSource = actionInteraction,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.AccentBlue,
                     contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .springPressScale(actionInteraction, pressedScale = 0.93f)
             ) {
                 Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
@@ -684,10 +750,26 @@ private fun SettingsNavigationRow(
     leadingIcon: @Composable () -> Unit,
     onClick: () -> Unit,
 ) {
+    val rowInteraction = remember { MutableInteractionSource() }
+    val isPressed by rowInteraction.collectIsPressedAsState()
+    val caretShift by animateFloatAsState(
+        targetValue = if (isPressed) 8f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "settings_row_caret"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .springPressScale(rowInteraction, pressedScale = 0.965f)
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                onClick = onClick
+            )
             .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -715,7 +797,11 @@ private fun SettingsNavigationRow(
             imageVector = PhosphorIcons.Regular.CaretRight,
             contentDescription = null,
             tint = StudioColors.TextSecondary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier
+                .size(16.dp)
+                .graphicsLayer {
+                    translationX = caretShift
+                }
         )
     }
 }

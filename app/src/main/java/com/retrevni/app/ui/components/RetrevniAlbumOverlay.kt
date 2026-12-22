@@ -3,7 +3,15 @@ package com.retrevni.app.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +31,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +58,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -89,7 +97,6 @@ import com.adamglin.phosphoricons.fill.ShareNetwork
 import com.adamglin.phosphoricons.fill.Trash
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
-import com.adamglin.phosphoricons.regular.DotsThreeVertical
 import com.adamglin.phosphoricons.regular.Trash
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.DevicePhoto
@@ -111,9 +118,10 @@ private sealed interface AlbumConfirmAction {
 /**
  * Full-screen in-app Albums overlay with:
  * - "Albums" title header
- * - Primary Save and Delete buttons, with Share & Edit tucked into a clean 3-dot overflow menu
+ * - Directly visible Edit & Delete buttons, with Save & Share tucked into an outlined 3-dot menu
  * - Confirmation prompts before deleting or restoring photos
  * - Pinch-to-Zoom fullscreen photo preview
+ * - Interactive spring animations on chips, buttons, tiles, and screen transitions
  * - Integrated 30-day Recycle Bin with Restore & Permanent Delete
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -175,140 +183,170 @@ fun RetrevniAlbumOverlay(
                 targetState = showingBin,
                 transitionSpec = {
                     val toBin = targetState
-                    (slideInHorizontally(tween(220, easing = albumEase)) { if (toBin) it / 10 else -it / 10 } + fadeIn(tween(190)))
-                        .togetherWith(slideOutHorizontally(tween(180, easing = albumEase)) { if (toBin) -it / 10 else it / 10 } + fadeOut(tween(150)))
+                    (slideInHorizontally(tween(280, easing = albumEase)) { if (toBin) it / 6 else -it / 6 } +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = albumEase)) +
+                        fadeIn(tween(220)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(220, easing = albumEase)) { if (toBin) -it / 6 else it / 6 } +
+                                scaleOut(targetScale = 0.96f, animationSpec = tween(200)) +
+                                fadeOut(tween(180))
+                        )
                 },
                 label = "album_bin_transition",
                 modifier = Modifier.fillMaxSize()
             ) { inBin ->
                 if (!inBin) {
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Top bar
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (isAlbumSelectionMode) {
-                                IconButton(onClick = { selectedAlbumIds.clear() }) {
-                                    Icon(
-                                        imageVector = PhosphorIcons.Regular.X,
+                        // Top bar with animated selection mode transition
+                        AnimatedContent(
+                            targetState = isAlbumSelectionMode,
+                            transitionSpec = {
+                                (fadeIn(tween(190)) + scaleIn(initialScale = 0.96f, animationSpec = tween(210, easing = albumEase)))
+                                    .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(140)))
+                            },
+                            label = "album_topbar_mode"
+                        ) { selectionActive ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (selectionActive) {
+                                    InteractiveIconButton(
+                                        icon = PhosphorIcons.Regular.X,
                                         contentDescription = "Cancel",
-                                        tint = StudioColors.TextPrimary,
-                                        modifier = Modifier.size(20.dp)
+                                        iconSize = 20.dp,
+                                        onClick = { selectedAlbumIds.clear() }
                                     )
-                                }
-                                Text(
-                                    text = "${selectedAlbumIds.size}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = StudioColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${selectedAlbumIds.size}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = StudioColors.TextPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
 
-                                val selectedPhotos = albumPhotos.filter { it.mediaId in selectedAlbumIds }
-                                var moreMenuExpanded by remember { mutableStateOf(false) }
+                                    val selectedPhotos = albumPhotos.filter { it.mediaId in selectedAlbumIds }
+                                    var moreMenuExpanded by remember { mutableStateOf(false) }
 
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Fill.DownloadSimple,
-                                        label = "Save",
-                                        tint = StudioColors.AccentBlueSoft,
-                                        onClick = {
-                                            selectedAlbumIds.clear()
-                                            onSavePhotos(selectedPhotos)
-                                        }
-                                    )
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Fill.Trash,
-                                        label = "Delete",
-                                        tint = StudioColors.Danger,
-                                        onClick = {
-                                            pendingConfirm = AlbumConfirmAction.DeleteFromAlbum(
-                                                photos = selectedPhotos,
-                                                closePreviewOnConfirm = false
-                                            )
-                                        }
-                                    )
-                                    Box {
-                                        IconButton(onClick = { moreMenuExpanded = true }) {
-                                            Icon(
-                                                imageVector = PhosphorIcons.Regular.DotsThreeVertical,
-                                                contentDescription = "More",
-                                                tint = StudioColors.TextPrimary,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                        AlbumMoreActionsDropdown(
-                                            expanded = moreMenuExpanded,
-                                            onDismiss = { moreMenuExpanded = false },
-                                            onShare = {
-                                                moreMenuExpanded = false
-                                                selectedAlbumIds.clear()
-                                                onSharePhotos(selectedPhotos)
-                                            },
-                                            onEdit = {
-                                                moreMenuExpanded = false
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Fill.PencilSimple,
+                                            label = "Edit",
+                                            tint = StudioColors.AccentBlueSoft,
+                                            onClick = {
                                                 selectedAlbumIds.clear()
                                                 onEditPhotos(selectedPhotos)
                                             }
                                         )
-                                    }
-                                }
-                            } else {
-                                IconButton(onClick = onDismiss) {
-                                    Icon(
-                                        imageVector = PhosphorIcons.Regular.ArrowLeft,
-                                        contentDescription = "Back",
-                                        tint = StudioColors.TextPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-
-                                Text(
-                                    text = if (albumPhotos.isEmpty()) "Albums" else "Albums (${albumPhotos.size})",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = StudioColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                // Labeled Recycle Bin button with subtle blue dot when non-empty
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(StudioColors.Surface)
-                                        .border(1.dp, StudioColors.Border, CircleShape)
-                                        .clickable { showingBin = true }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.TopEnd) {
-                                        Icon(
-                                            imageVector = if (trashedPhotos.isNotEmpty()) PhosphorIcons.Fill.Trash else PhosphorIcons.Regular.Trash,
-                                            contentDescription = "Recycle Bin",
-                                            tint = if (trashedPhotos.isNotEmpty()) StudioColors.TextPrimary else StudioColors.TextSecondary,
-                                            modifier = Modifier.size(16.dp)
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Fill.Trash,
+                                            label = "Delete",
+                                            tint = StudioColors.Danger,
+                                            onClick = {
+                                                pendingConfirm = AlbumConfirmAction.DeleteFromAlbum(
+                                                    photos = selectedPhotos,
+                                                    closePreviewOnConfirm = false
+                                                )
+                                            }
                                         )
-                                        if (trashedPhotos.isNotEmpty()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .clip(CircleShape)
-                                                    .background(StudioColors.AccentBlue)
+                                        Box {
+                                            OutlinedThreeDotButton(
+                                                expanded = moreMenuExpanded,
+                                                onClick = { moreMenuExpanded = true }
+                                            )
+                                            AlbumMoreActionsDropdown(
+                                                expanded = moreMenuExpanded,
+                                                onDismiss = { moreMenuExpanded = false },
+                                                onSave = {
+                                                    moreMenuExpanded = false
+                                                    selectedAlbumIds.clear()
+                                                    onSavePhotos(selectedPhotos)
+                                                },
+                                                onShare = {
+                                                    moreMenuExpanded = false
+                                                    selectedAlbumIds.clear()
+                                                    onSharePhotos(selectedPhotos)
+                                                }
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Bin",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = StudioColors.TextPrimary
+                                } else {
+                                    InteractiveIconButton(
+                                        icon = PhosphorIcons.Regular.ArrowLeft,
+                                        contentDescription = "Back",
+                                        nudgeXOnPressPx = -6f,
+                                        onClick = onDismiss
                                     )
+                                    Spacer(modifier = Modifier.width(4.dp))
+
+                                    Text(
+                                        text = if (albumPhotos.isEmpty()) "Albums" else "Albums (${albumPhotos.size})",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = StudioColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    // Interactive Recycle Bin pill with pulsing blue dot when non-empty
+                                    val binInteraction = remember { MutableInteractionSource() }
+                                    val infiniteTransition = rememberInfiniteTransition(label = "bin_dot_pulse")
+                                    val dotScale by infiniteTransition.animateFloat(
+                                        initialValue = 0.85f,
+                                        targetValue = 1.25f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(1100),
+                                            repeatMode = RepeatMode.Reverse
+                                        ),
+                                        label = "bin_dot_scale"
+                                    )
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .springPressScale(binInteraction, pressedScale = 0.90f)
+                                            .clip(CircleShape)
+                                            .background(StudioColors.Surface)
+                                            .border(1.dp, StudioColors.Border, CircleShape)
+                                            .clickable(
+                                                interactionSource = binInteraction,
+                                                indication = null,
+                                                onClick = { showingBin = true }
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.TopEnd) {
+                                            Icon(
+                                                imageVector = if (trashedPhotos.isNotEmpty()) PhosphorIcons.Fill.Trash else PhosphorIcons.Regular.Trash,
+                                                contentDescription = "Recycle Bin",
+                                                tint = if (trashedPhotos.isNotEmpty()) StudioColors.TextPrimary else StudioColors.TextSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            if (trashedPhotos.isNotEmpty()) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = dotScale
+                                                            scaleY = dotScale
+                                                        }
+                                                        .clip(CircleShape)
+                                                        .background(StudioColors.AccentBlue)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Bin",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = StudioColors.TextPrimary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -362,23 +400,35 @@ fun RetrevniAlbumOverlay(
                                     ) {
                                         items(albumPhotos, key = { it.mediaId }) { photo ->
                                             val isSelected = photo.mediaId in selectedAlbumIds
+                                            val tileScale by animateFloatAsState(
+                                                targetValue = if (isSelected) 0.93f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                ),
+                                                label = "album_tile_scale"
+                                            )
+                                            val borderColor by animateColorAsState(
+                                                targetValue = if (isSelected) StudioColors.AccentBlue else Color.Transparent,
+                                                animationSpec = tween(180),
+                                                label = "album_tile_border"
+                                            )
 
                                             Box(
                                                 modifier = Modifier
+                                                    .animateItem()
                                                     .fillMaxWidth()
                                                     .aspectRatio(1f)
+                                                    .graphicsLayer {
+                                                        scaleX = tileScale
+                                                        scaleY = tileScale
+                                                    }
                                                     .clip(RoundedCornerShape(8.dp))
                                                     .background(StudioColors.Surface)
-                                                    .then(
-                                                        if (isSelected) {
-                                                            Modifier.border(
-                                                                width = 2.dp,
-                                                                color = StudioColors.AccentBlue,
-                                                                shape = RoundedCornerShape(8.dp)
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                        }
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 0.dp,
+                                                        color = borderColor,
+                                                        shape = RoundedCornerShape(8.dp)
                                                     )
                                                     .combinedClickable(
                                                         onClick = {
@@ -415,11 +465,22 @@ fun RetrevniAlbumOverlay(
                                                     )
                                                 }
 
-                                                if (isAlbumSelectionMode) {
+                                                androidx.compose.animation.AnimatedVisibility(
+                                                    visible = isAlbumSelectionMode,
+                                                    enter = fadeIn(tween(140)) + scaleIn(
+                                                        initialScale = 0.5f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                            stiffness = Spring.StiffnessMedium
+                                                        )
+                                                    ),
+                                                    exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.5f),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(6.dp)
+                                                ) {
                                                     Box(
                                                         modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .padding(6.dp)
                                                             .size(21.dp)
                                                             .clip(CircleShape)
                                                             .background(
@@ -456,73 +517,80 @@ fun RetrevniAlbumOverlay(
                     val nowMs = remember(trashedPhotos) { System.currentTimeMillis() }
 
                     Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (isBinSelectionMode) {
-                                IconButton(onClick = { selectedBinIds.clear() }) {
-                                    Icon(
-                                        imageVector = PhosphorIcons.Regular.X,
+                        AnimatedContent(
+                            targetState = isBinSelectionMode,
+                            transitionSpec = {
+                                (fadeIn(tween(190)) + scaleIn(initialScale = 0.96f, animationSpec = tween(210, easing = albumEase)))
+                                    .togetherWith(fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(140)))
+                            },
+                            label = "bin_topbar_mode"
+                        ) { selectionActive ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (selectionActive) {
+                                    InteractiveIconButton(
+                                        icon = PhosphorIcons.Regular.X,
                                         contentDescription = "Cancel",
-                                        tint = StudioColors.TextPrimary,
-                                        modifier = Modifier.size(20.dp)
+                                        iconSize = 20.dp,
+                                        onClick = { selectedBinIds.clear() }
                                     )
-                                }
-                                Text(
-                                    text = "${selectedBinIds.size}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = StudioColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "${selectedBinIds.size}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = StudioColors.TextPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
 
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Regular.ArrowCounterClockwise,
-                                        label = "Restore",
-                                        tint = StudioColors.AccentBlueSoft,
-                                        onClick = {
-                                            pendingConfirm = AlbumConfirmAction.RestoreFromBin(selectedBinIds.toSet())
-                                        }
-                                    )
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Fill.Trash,
-                                        label = "Delete",
-                                        tint = StudioColors.Danger,
-                                        onClick = {
-                                            pendingConfirm = AlbumConfirmAction.DeletePermanently(selectedBinIds.toSet())
-                                        }
-                                    )
-                                }
-                            } else {
-                                IconButton(onClick = { showingBin = false }) {
-                                    Icon(
-                                        imageVector = PhosphorIcons.Regular.ArrowLeft,
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Regular.ArrowCounterClockwise,
+                                            label = "Restore",
+                                            tint = StudioColors.AccentBlueSoft,
+                                            onClick = {
+                                                pendingConfirm = AlbumConfirmAction.RestoreFromBin(selectedBinIds.toSet())
+                                            }
+                                        )
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Fill.Trash,
+                                            label = "Delete",
+                                            tint = StudioColors.Danger,
+                                            onClick = {
+                                                pendingConfirm = AlbumConfirmAction.DeletePermanently(selectedBinIds.toSet())
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    InteractiveIconButton(
+                                        icon = PhosphorIcons.Regular.ArrowLeft,
                                         contentDescription = "Back",
-                                        tint = StudioColors.TextPrimary,
-                                        modifier = Modifier.size(22.dp)
+                                        nudgeXOnPressPx = -6f,
+                                        onClick = { showingBin = false }
                                     )
-                                }
-                                Text(
-                                    text = if (trashedPhotos.isEmpty()) "Recycle Bin" else "Recycle Bin (${trashedPhotos.size})",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = StudioColors.TextPrimary,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (trashedPhotos.isNotEmpty()) {
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Fill.Trash,
-                                        label = "Empty",
-                                        tint = StudioColors.Danger,
-                                        onClick = {
-                                            pendingConfirm = AlbumConfirmAction.EmptyBin(trashedPhotos.size)
-                                        }
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (trashedPhotos.isEmpty()) "Recycle Bin" else "Recycle Bin (${trashedPhotos.size})",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = StudioColors.TextPrimary,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    if (trashedPhotos.isNotEmpty()) {
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Fill.Trash,
+                                            label = "Empty",
+                                            tint = StudioColors.Danger,
+                                            onClick = {
+                                                pendingConfirm = AlbumConfirmAction.EmptyBin(trashedPhotos.size)
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -550,11 +618,24 @@ fun RetrevniAlbumOverlay(
                                     items(trashedPhotos, key = { it.id }) { item ->
                                         val isSelected = item.id in selectedBinIds
                                         val daysLeft = RecycleBinRetention.daysRemaining(item.deletedAtMillis, nowMs)
+                                        val tileScale by animateFloatAsState(
+                                            targetValue = if (isSelected) 0.93f else 1f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium
+                                            ),
+                                            label = "bin_tile_scale"
+                                        )
 
                                         Box(
                                             modifier = Modifier
+                                                .animateItem()
                                                 .fillMaxWidth()
                                                 .aspectRatio(1f)
+                                                .graphicsLayer {
+                                                    scaleX = tileScale
+                                                    scaleY = tileScale
+                                                }
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .background(StudioColors.Surface)
                                                 .then(
@@ -615,11 +696,22 @@ fun RetrevniAlbumOverlay(
                                                 )
                                             }
 
-                                            if (isBinSelectionMode) {
+                                            androidx.compose.animation.AnimatedVisibility(
+                                                visible = isBinSelectionMode,
+                                                enter = fadeIn(tween(140)) + scaleIn(
+                                                    initialScale = 0.5f,
+                                                    animationSpec = spring(
+                                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                        stiffness = Spring.StiffnessMedium
+                                                    )
+                                                ),
+                                                exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.5f),
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(6.dp)
+                                            ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .align(Alignment.TopEnd)
-                                                        .padding(6.dp)
                                                         .size(21.dp)
                                                         .clip(CircleShape)
                                                         .background(
@@ -653,11 +745,17 @@ fun RetrevniAlbumOverlay(
                 }
             }
 
-            // Full-screen pinch-zoomable photo preview: Save & Delete bottom actions + 3-dot overflow (Share, Edit)
+            // Full-screen pinch-zoomable photo preview: Edit & Delete visible + Save & Share in outlined 3-dot menu
             AnimatedVisibility(
                 visible = previewPhoto != null,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(200, easing = albumEase)),
-                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.96f, animationSpec = tween(150))
+                enter = fadeIn(tween(200)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ),
+                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
             ) {
                 previewPhoto?.let { photo ->
                     var zoom by remember(photo.uri) { mutableFloatStateOf(1f) }
@@ -680,14 +778,13 @@ fun RetrevniAlbumOverlay(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(onClick = { previewPhoto = null }) {
-                                    Icon(
-                                        imageVector = PhosphorIcons.Regular.ArrowLeft,
-                                        contentDescription = "Back",
-                                        tint = StudioColors.TextPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                InteractiveIconButton(
+                                    icon = PhosphorIcons.Regular.ArrowLeft,
+                                    contentDescription = "Back",
+                                    nudgeXOnPressPx = -6f,
+                                    onClick = { previewPhoto = null }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = photo.displayName,
@@ -705,25 +802,20 @@ fun RetrevniAlbumOverlay(
                                     }
                                 }
                                 Box {
-                                    IconButton(onClick = { previewMoreExpanded = true }) {
-                                        Icon(
-                                            imageVector = PhosphorIcons.Regular.DotsThreeVertical,
-                                            contentDescription = "More",
-                                            tint = StudioColors.TextPrimary,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                    }
+                                    OutlinedThreeDotButton(
+                                        expanded = previewMoreExpanded,
+                                        onClick = { previewMoreExpanded = true }
+                                    )
                                     AlbumMoreActionsDropdown(
                                         expanded = previewMoreExpanded,
                                         onDismiss = { previewMoreExpanded = false },
+                                        onSave = {
+                                            previewMoreExpanded = false
+                                            onSavePhotos(listOf(photo))
+                                        },
                                         onShare = {
                                             previewMoreExpanded = false
                                             onSharePhotos(listOf(photo))
-                                        },
-                                        onEdit = {
-                                            previewMoreExpanded = false
-                                            previewPhoto = null
-                                            onEditPhotos(listOf(photo))
                                         }
                                     )
                                 }
@@ -780,7 +872,7 @@ fun RetrevniAlbumOverlay(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Bottom primary actions: Save & Delete only (Share & Edit live in 3-dot menu)
+                            // Bottom primary actions: Edit & Delete visible (Save & Share in outlined 3-dot menu)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -789,10 +881,13 @@ fun RetrevniAlbumOverlay(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 LabeledIconChip(
-                                    icon = PhosphorIcons.Fill.DownloadSimple,
-                                    label = "Save",
+                                    icon = PhosphorIcons.Fill.PencilSimple,
+                                    label = "Edit",
                                     tint = StudioColors.AccentBlueSoft,
-                                    onClick = { onSavePhotos(listOf(photo)) }
+                                    onClick = {
+                                        previewPhoto = null
+                                        onEditPhotos(listOf(photo))
+                                    }
                                 )
                                 LabeledIconChip(
                                     icon = PhosphorIcons.Fill.Trash,
@@ -814,8 +909,14 @@ fun RetrevniAlbumOverlay(
             // Rounded confirmation modal for Delete / Restore / Empty actions
             AnimatedVisibility(
                 visible = pendingConfirm != null,
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.95f, animationSpec = tween(170, easing = albumEase)),
-                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.95f, animationSpec = tween(120))
+                enter = fadeIn(tween(160)) + scaleIn(
+                    initialScale = 0.90f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+                exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.92f, animationSpec = tween(120))
             ) {
                 pendingConfirm?.let { action ->
                     val (title, message, confirmLabel, isDestructive) = when (action) {
@@ -904,8 +1005,8 @@ private data class Quadruple<A, B, C, D>(
 private fun AlbumMoreActionsDropdown(
     expanded: Boolean,
     onDismiss: () -> Unit,
+    onSave: () -> Unit,
     onShare: () -> Unit,
-    onEdit: () -> Unit,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -915,6 +1016,26 @@ private fun AlbumMoreActionsDropdown(
         border = BorderStroke(1.dp, StudioColors.Border)
     ) {
         DropdownMenuItem(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            text = {
+                Text(
+                    text = "Save",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioColors.TextPrimary
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = PhosphorIcons.Fill.DownloadSimple,
+                    contentDescription = null,
+                    tint = StudioColors.AccentBlueSoft,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            onClick = onSave
+        )
+        DropdownMenuItem(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             text = {
                 Text(
                     text = "Share",
@@ -932,24 +1053,6 @@ private fun AlbumMoreActionsDropdown(
             },
             onClick = onShare
         )
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = "Edit",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = StudioColors.TextPrimary
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = PhosphorIcons.Fill.PencilSimple,
-                    contentDescription = null,
-                    tint = StudioColors.TextPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            onClick = onEdit
-        )
     }
 }
 
@@ -964,6 +1067,8 @@ private fun AlbumConfirmModal(
 ) {
     val backdropInteraction = remember { MutableInteractionSource() }
     val cardInteraction = remember { MutableInteractionSource() }
+    val cancelInteraction = remember { MutableInteractionSource() }
+    val confirmInteraction = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
@@ -1008,6 +1113,7 @@ private fun AlbumConfirmModal(
             ) {
                 OutlinedButton(
                     onClick = onCancel,
+                    interactionSource = cancelInteraction,
                     shape = CircleShape,
                     border = BorderStroke(1.dp, StudioColors.Border),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -1015,19 +1121,24 @@ private fun AlbumConfirmModal(
                         contentColor = StudioColors.TextPrimary
                     ),
                     contentPadding = PaddingValues(vertical = 12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .springPressScale(cancelInteraction, pressedScale = 0.92f)
                 ) {
                     Text("Cancel", style = MaterialTheme.typography.labelLarge)
                 }
                 Button(
                     onClick = onConfirm,
+                    interactionSource = confirmInteraction,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isDestructive) StudioColors.Danger else StudioColors.AccentBlue,
                         contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(vertical = 12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .springPressScale(confirmInteraction, pressedScale = 0.92f)
                 ) {
                     Text(confirmLabel, style = MaterialTheme.typography.labelLarge)
                 }
@@ -1043,20 +1154,41 @@ private fun LabeledIconChip(
     tint: Color,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(
+        targetValue = if (isPressed) 1.18f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "chip_icon_pop"
+    )
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
+            .springPressScale(interactionSource, pressedScale = 0.90f)
             .clip(CircleShape)
             .background(StudioColors.Surface)
             .border(1.dp, StudioColors.Border, CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier
+                .size(15.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(

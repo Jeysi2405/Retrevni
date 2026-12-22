@@ -146,8 +146,11 @@ fun AnimatedSaveButton(
     )
 
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !isSaving) 0.97f else 1f,
-        animationSpec = tween(durationMillis = 110, easing = SlowSmoothEase),
+        targetValue = if (isPressed && enabled && !isSaving) 0.92f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "save_press_scale"
     )
 
