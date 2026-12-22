@@ -8,7 +8,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -21,11 +20,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,9 +50,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
-import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.regular.ArrowsLeftRight
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.engine.OrientationMath
 import kotlin.math.PI
@@ -123,6 +116,8 @@ fun FlipCardPhoto(
     modifier: Modifier = Modifier,
     peekOriginal: Boolean = false,
     splitCompareEnabled: Boolean = false,
+    splitFraction: Float = 0.5f,
+    onSplitFractionChange: (Float) -> Unit = {},
     zoomEnabled: Boolean = false,
     contentScale: ContentScale = ContentScale.Crop,
     shape: Shape = RoundedCornerShape(20.dp),
@@ -135,7 +130,6 @@ fun FlipCardPhoto(
     var displayedOp by remember(uri) { mutableStateOf(transformOp) }
     val progress = remember(uri) { Animatable(0f) }
 
-    var splitFraction by remember(uri, splitCompareEnabled) { mutableFloatStateOf(0.5f) }
     var zoomScale by remember(uri, transformOp) { mutableFloatStateOf(1f) }
     var panOffset by remember(uri, transformOp) { mutableStateOf(Offset.Zero) }
 
@@ -267,46 +261,34 @@ fun FlipCardPhoto(
                 )
             }
 
-            // Interactive vertical split handle
+            // Clean vertical split outline line ONLY (no slider icon knob on the photo)
             val dividerX = (boxWPx * splitFraction).roundToInt()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(uri, showSplit) {
+                    .pointerInput(uri, showSplit, splitFraction) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             change.consume()
-                            splitFraction = (splitFraction + dragAmount / boxWPx).coerceIn(0.06f, 0.94f)
+                            val next = (splitFraction + dragAmount / boxWPx).coerceIn(0.05f, 0.95f)
+                            onSplitFractionChange(next)
                         }
                     }
             ) {
-                // Crisp vertical white divider line
+                // Subtle outer contrast shadow line + crisp pure white vertical outline
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(dividerX - 2, 0) }
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(Color.Black.copy(alpha = 0.35f))
+                )
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(dividerX - 1, 0) }
                         .width(2.dp)
                         .fillMaxHeight()
-                        .background(Color.White.copy(alpha = 0.92f))
+                        .background(Color.White.copy(alpha = 0.96f))
                 )
-
-                // Sleek circular drag knob centered on the split axis
-                val handleHalfPx = with(density) { 18.dp.roundToPx() }
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset { IntOffset(dividerX - handleHalfPx, 0) }
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .border(1.5.dp, Color.White, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Regular.ArrowsLeftRight,
-                        contentDescription = "Compare",
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
             }
         } else {
             Box(

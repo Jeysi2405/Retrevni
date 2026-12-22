@@ -51,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,11 +94,11 @@ import com.adamglin.phosphoricons.regular.SplitHorizontal
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.storage.DevicePhoto
-import com.retrevni.app.storage.FilenameFormat
 import com.retrevni.app.storage.ThemeMode
 import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
+import com.retrevni.app.ui.components.LightThemeDotBackground
 import com.retrevni.app.ui.components.LightningProgressBar
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
 import com.retrevni.app.ui.components.SaveConfettiOverlay
@@ -147,8 +149,8 @@ fun StudioScreen(
     onCloseSettings: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleStripExif: (Boolean) -> Unit,
-    onSetOutputFolder: (String) -> Unit,
-    onSelectFilenameFormat: (FilenameFormat) -> Unit,
+    onChooseOutputFolder: () -> Unit,
+    onResetOutputFolder: () -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onInstallApk: (File) -> Unit,
@@ -166,6 +168,8 @@ fun StudioScreen(
         color = StudioColors.Background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            LightThemeDotBackground()
+
             AnimatedContent(
                 targetState = rootStage,
                 transitionSpec = {
@@ -298,7 +302,7 @@ fun StudioScreen(
                 exit = slideOutVertically(tween(180, easing = SnappyEase)) { it / 8 } + fadeOut(tween(150))
             ) {
                 RetrevniAlbumOverlay(
-                    albumTitle = uiState.preferences.outputFolderName,
+                    albumTitle = uiState.preferences.albumTitle,
                     albumPhotos = uiState.albumPhotos,
                     trashedPhotos = uiState.trashedPhotos,
                     isLoading = uiState.isLoadingAlbum,
@@ -325,8 +329,8 @@ fun StudioScreen(
                     updateState = uiState.updateState,
                     onSelectThemeMode = onSelectThemeMode,
                     onToggleStripExif = onToggleStripExif,
-                    onSetOutputFolder = onSetOutputFolder,
-                    onSelectFilenameFormat = onSelectFilenameFormat,
+                    onChooseOutputFolder = onChooseOutputFolder,
+                    onResetOutputFolder = onResetOutputFolder,
                     onCheckUpdates = onCheckUpdates,
                     onDownloadAndInstall = onDownloadUpdate,
                     onInstallDownloaded = onInstallApk,
@@ -454,10 +458,11 @@ private fun SinglePhotoStudio(
 ) {
     BackHandler(enabled = !photo.isSaving, onBack = onBack)
     var splitCompareEnabled by remember(photo.uri) { mutableStateOf(false) }
+    var splitFraction by remember(photo.uri) { mutableFloatStateOf(0.5f) }
 
-    // Turn off split mode automatically if transform resets back to Original
     if (!photo.isInverted && splitCompareEnabled) {
         splitCompareEnabled = false
+        splitFraction = 0.5f
     }
 
     Column(
@@ -469,7 +474,7 @@ private fun SinglePhotoStudio(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -490,13 +495,17 @@ private fun SinglePhotoStudio(
             )
         }
 
+        // Photo slightly elevated to leave generous breathing room for slider & 2-col tools below
         FittedPhotoStage(
             photo = photo,
             splitCompareEnabled = splitCompareEnabled,
+            splitFraction = splitFraction,
+            onSplitFractionChange = { splitFraction = it },
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
+                .padding(horizontal = 20.dp)
+                .padding(top = 2.dp, bottom = 6.dp)
         )
 
         if (isBannerError && bannerMessage != null) {
@@ -507,16 +516,33 @@ private fun SinglePhotoStudio(
             )
         }
 
-        // Compact Lossless Transform Tool Strip: Flip H, Flip V, Rotate 90°, Split Loupe, Reset
-        TransformToolBar(
+        // Dedicated Split Compare Slider directly below the photo
+        AnimatedVisibility(
+            visible = splitCompareEnabled && photo.isInverted,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(180, easing = SnappyEase)) { it / 3 },
+            exit = fadeOut(tween(120))
+        ) {
+            SplitCompareSliderRow(
+                fraction = splitFraction,
+                onFractionChange = { splitFraction = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 2.dp)
+            )
+        }
+
+        // 2-column tools grid below the photo
+        TwoColumnToolsGrid(
             isTransformed = photo.isInverted,
             splitCompareEnabled = splitCompareEnabled,
             enabled = !photo.isSaving,
             onFlipH = { onApplyTransform(JpegTransformOp.HFLIP) },
             onFlipV = { onApplyTransform(JpegTransformOp.VFLIP) },
             onRotate90 = { onApplyTransform(JpegTransformOp.ROT90) },
-            onToggleSplit = { splitCompareEnabled = !splitCompareEnabled },
-            onReset = onReset,
+            onToggleSplit = {
+                splitCompareEnabled = !splitCompareEnabled
+                if (splitCompareEnabled) splitFraction = 0.5f
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp, vertical = 6.dp)
@@ -526,7 +552,7 @@ private fun SinglePhotoStudio(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-                .padding(top = 6.dp, bottom = 18.dp)
+                .padding(top = 4.dp, bottom = 16.dp)
         ) {
             AnimatedContent(
                 targetState = photo.isInverted,
@@ -561,14 +587,25 @@ private fun SinglePhotoStudio(
                         )
                     }
                 } else {
-                    AnimatedSaveButton(
-                        label = "Save",
-                        enabled = true,
-                        isSaving = photo.isSaving,
-                        isSaved = photo.savedResult != null,
-                        onClick = onSave,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ResetPillButton(
+                            enabled = !photo.isSaving,
+                            onClick = onReset,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnimatedSaveButton(
+                            label = "Save",
+                            enabled = true,
+                            isSaving = photo.isSaving,
+                            isSaved = photo.savedResult != null,
+                            onClick = onSave,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -576,7 +613,74 @@ private fun SinglePhotoStudio(
 }
 
 @Composable
-private fun TransformToolBar(
+private fun SplitCompareSliderRow(
+    fraction: Float,
+    onFractionChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = "Before",
+            style = MaterialTheme.typography.labelSmall,
+            color = StudioColors.TextSecondary
+        )
+        Slider(
+            value = fraction,
+            onValueChange = onFractionChange,
+            valueRange = 0.05f..0.95f,
+            colors = SliderDefaults.colors(
+                thumbColor = StudioColors.AccentBlue,
+                activeTrackColor = StudioColors.AccentBlue,
+                inactiveTrackColor = StudioColors.Border
+            ),
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "After",
+            style = MaterialTheme.typography.labelSmall,
+            color = StudioColors.AccentBlueSoft
+        )
+    }
+}
+
+@Composable
+private fun ResetPillButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = StudioColors.AccentBlue,
+            contentColor = Color.White,
+            disabledContainerColor = StudioColors.Surface,
+            disabledContentColor = StudioColors.TextSecondary.copy(alpha = 0.45f)
+        ),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        modifier = modifier.height(54.dp)
+    ) {
+        Icon(
+            imageVector = PhosphorIcons.Regular.ArrowCounterClockwise,
+            contentDescription = null,
+            modifier = Modifier.size(19.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "Reset",
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+}
+
+@Composable
+private fun TwoColumnToolsGrid(
     isTransformed: Boolean,
     splitCompareEnabled: Boolean,
     enabled: Boolean,
@@ -584,63 +688,68 @@ private fun TransformToolBar(
     onFlipV: () -> Unit,
     onRotate90: () -> Unit,
     onToggleSplit: () -> Unit,
-    onReset: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (isTransformed) {
-            ToolPillChip(
-                icon = PhosphorIcons.Regular.FlipHorizontal,
-                label = "Flip H",
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ToolGridButton(
+                icon = PhosphorIcons.Regular.FlipVertical,
+                label = "Flip V",
                 active = false,
                 enabled = enabled,
-                onClick = onFlipH
+                onClick = onFlipV,
+                modifier = Modifier.weight(1f)
+            )
+            ToolGridButton(
+                icon = PhosphorIcons.Regular.ArrowClockwise,
+                label = "Rotate",
+                active = false,
+                enabled = enabled,
+                onClick = onRotate90,
+                modifier = Modifier.weight(1f)
             )
         }
-        ToolPillChip(
-            icon = PhosphorIcons.Regular.FlipVertical,
-            label = "Flip V",
-            active = false,
-            enabled = enabled,
-            onClick = onFlipV
-        )
-        ToolPillChip(
-            icon = PhosphorIcons.Regular.ArrowClockwise,
-            label = "Rotate",
-            active = false,
-            enabled = enabled,
-            onClick = onRotate90
-        )
+
         if (isTransformed) {
-            ToolPillChip(
-                icon = PhosphorIcons.Regular.SplitHorizontal,
-                label = "Split",
-                active = splitCompareEnabled,
-                enabled = enabled,
-                onClick = onToggleSplit
-            )
-            ToolPillChip(
-                icon = PhosphorIcons.Regular.ArrowCounterClockwise,
-                label = "Reset",
-                active = false,
-                enabled = enabled,
-                onClick = onReset
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ToolGridButton(
+                    icon = PhosphorIcons.Regular.FlipHorizontal,
+                    label = "Flip H",
+                    active = false,
+                    enabled = enabled,
+                    onClick = onFlipH,
+                    modifier = Modifier.weight(1f)
+                )
+                ToolGridButton(
+                    icon = PhosphorIcons.Regular.SplitHorizontal,
+                    label = "Split",
+                    active = splitCompareEnabled,
+                    enabled = enabled,
+                    onClick = onToggleSplit,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ToolPillChip(
+private fun ToolGridButton(
     icon: ImageVector,
     label: String,
     active: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val bg = if (active) StudioColors.AccentBlue else StudioColors.Surface
     val border = if (active) StudioColors.AccentBlue else StudioColors.Border
@@ -648,23 +757,25 @@ private fun ToolPillChip(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(46.dp)
             .clip(CircleShape)
             .background(bg)
             .border(1.dp, border, CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 9.dp)
+            .padding(horizontal = 14.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = fg,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(17.dp)
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.titleSmall,
             color = fg
         )
     }
@@ -681,6 +792,8 @@ private fun ToolPillChip(
 private fun FittedPhotoStage(
     photo: PhotoItem,
     splitCompareEnabled: Boolean,
+    splitFraction: Float,
+    onSplitFractionChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -706,9 +819,9 @@ private fun FittedPhotoStage(
 
     BoxWithConstraints(
         modifier = modifier,
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.TopCenter
     ) {
-        val headerReserve = 34.dp
+        val headerReserve = 32.dp
         val availWidth = maxWidth
         val availHeight = (maxHeight - headerReserve).coerceAtLeast(80.dp)
 
@@ -721,13 +834,13 @@ private fun FittedPhotoStage(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Top
         ) {
             Row(
                 modifier = Modifier
                     .width(photoW)
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .padding(bottom = 10.dp),
+                    .padding(horizontal = 4.dp)
+                    .padding(bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -752,6 +865,8 @@ private fun FittedPhotoStage(
                 transformOp = photo.transform,
                 peekOriginal = isPeekingOriginal,
                 splitCompareEnabled = splitCompareEnabled,
+                splitFraction = splitFraction,
+                onSplitFractionChange = onSplitFractionChange,
                 zoomEnabled = true,
                 contentDescription = photo.displayName,
                 contentScale = ContentScale.Crop,
@@ -1298,96 +1413,135 @@ private fun InspectPhotoOverlay(
 ) {
     BackHandler(onBack = onDismiss)
     var splitCompareEnabled by remember(photo.uri) { mutableStateOf(false) }
+    var splitFraction by remember(photo.uri) { mutableFloatStateOf(0.5f) }
     if (!photo.isInverted && splitCompareEnabled) {
         splitCompareEnabled = false
+        splitFraction = 0.5f
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(StudioColors.Background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
     ) {
-        Row(
+        LightThemeDotBackground()
+
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.ArrowLeft,
-                    contentDescription = "Back",
-                    tint = StudioColors.TextPrimary,
-                    modifier = Modifier.size(22.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = PhosphorIcons.Regular.ArrowLeft,
+                        contentDescription = "Back",
+                        tint = StudioColors.TextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
+            FittedPhotoStage(
+                photo = photo,
+                splitCompareEnabled = splitCompareEnabled,
+                splitFraction = splitFraction,
+                onSplitFractionChange = { splitFraction = it },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 2.dp, bottom = 6.dp)
+            )
+
+            AnimatedVisibility(
+                visible = splitCompareEnabled && photo.isInverted,
+                enter = fadeIn(tween(160)) + slideInVertically(tween(180, easing = SnappyEase)) { it / 3 },
+                exit = fadeOut(tween(120))
+            ) {
+                SplitCompareSliderRow(
+                    fraction = splitFraction,
+                    onFractionChange = { splitFraction = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 2.dp)
                 )
             }
-        }
 
-        FittedPhotoStage(
-            photo = photo,
-            splitCompareEnabled = splitCompareEnabled,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-        )
-
-        TransformToolBar(
-            isTransformed = photo.isInverted,
-            splitCompareEnabled = splitCompareEnabled,
-            enabled = !photo.isSaving,
-            onFlipH = { onApplyTransform(JpegTransformOp.HFLIP) },
-            onFlipV = { onApplyTransform(JpegTransformOp.VFLIP) },
-            onRotate90 = { onApplyTransform(JpegTransformOp.ROT90) },
-            onToggleSplit = { splitCompareEnabled = !splitCompareEnabled },
-            onReset = onReset,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(top = 6.dp, bottom = 18.dp)
-        ) {
-            AnimatedContent(
-                targetState = photo.isInverted,
-                transitionSpec = {
-                    (fadeIn(tween(170, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190)))
-                        .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
+            TwoColumnToolsGrid(
+                isTransformed = photo.isInverted,
+                splitCompareEnabled = splitCompareEnabled,
+                enabled = !photo.isSaving,
+                onFlipH = { onApplyTransform(JpegTransformOp.HFLIP) },
+                onFlipV = { onApplyTransform(JpegTransformOp.VFLIP) },
+                onRotate90 = { onApplyTransform(JpegTransformOp.ROT90) },
+                onToggleSplit = {
+                    splitCompareEnabled = !splitCompareEnabled
+                    if (splitCompareEnabled) splitFraction = 0.5f
                 },
-                label = "inspect_dock_action"
-            ) { inverted ->
-                if (!inverted) {
-                    Button(
-                        onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = StudioColors.PrimaryButtonBg,
-                            contentColor = StudioColors.PrimaryButtonFg
-                        ),
-                        contentPadding = PaddingValues(vertical = 16.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                    ) {
-                        Icon(PhosphorIcons.Fill.FlipHorizontal, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Invert", style = MaterialTheme.typography.labelLarge)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 4.dp, bottom = 16.dp)
+            ) {
+                AnimatedContent(
+                    targetState = photo.isInverted,
+                    transitionSpec = {
+                        (fadeIn(tween(170, easing = SnappyEase)) + scaleIn(initialScale = 0.96f, animationSpec = tween(190)))
+                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)))
+                    },
+                    label = "inspect_dock_action"
+                ) { inverted ->
+                    if (!inverted) {
+                        Button(
+                            onClick = { onApplyTransform(JpegTransformOp.HFLIP) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StudioColors.PrimaryButtonBg,
+                                contentColor = StudioColors.PrimaryButtonFg
+                            ),
+                            contentPadding = PaddingValues(vertical = 16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                        ) {
+                            Icon(PhosphorIcons.Fill.FlipHorizontal, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Invert", style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ResetPillButton(
+                                enabled = !photo.isSaving,
+                                onClick = onReset,
+                                modifier = Modifier.weight(1f)
+                            )
+                            AnimatedSaveButton(
+                                label = "Save",
+                                enabled = true,
+                                isSaving = photo.isSaving,
+                                isSaved = photo.savedResult != null,
+                                onClick = onSave,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                } else {
-                    AnimatedSaveButton(
-                        label = "Save",
-                        enabled = true,
-                        isSaving = photo.isSaving,
-                        isSaved = photo.savedResult != null,
-                        onClick = onSave,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
             }
         }

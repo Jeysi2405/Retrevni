@@ -37,8 +37,8 @@ data class FlipSaveResult(
 data class SaveOptions(
     val userTransform: JpegTransformOp = JpegTransformOp.HFLIP,
     val stripExifMetadata: Boolean = false,
-    val outputFolderName: String = GallerySaver.DEFAULT_ALBUM_NAME,
-    val filenameFormat: FilenameFormat = FilenameFormat.SUFFIX_INVERTED,
+    val outputTreeUri: Uri? = null,
+    val filenameFormat: FilenameFormat = FilenameFormat.PREFIX_RETREVNI,
 )
 
 class LosslessFlipEngine(private val context: Context) {
@@ -202,7 +202,7 @@ class LosslessFlipEngine(private val context: Context) {
                 context = context,
                 displayName = outputName,
                 mimeType = "image/jpeg",
-                albumName = saveOptions.outputFolderName
+                outputTreeUri = saveOptions.outputTreeUri
             ) { out ->
                 tempFile.inputStream().use { input -> input.copyTo(out) }
             }
@@ -263,7 +263,7 @@ class LosslessFlipEngine(private val context: Context) {
                 context = context,
                 displayName = outputName,
                 mimeType = targetFormat.mimeType,
-                albumName = saveOptions.outputFolderName
+                outputTreeUri = saveOptions.outputTreeUri
             ) { out ->
                 val ok = transformed.compress(compressFormat, 100, out)
                 if (!ok) {

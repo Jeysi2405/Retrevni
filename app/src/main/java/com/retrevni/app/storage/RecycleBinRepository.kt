@@ -122,7 +122,7 @@ class RecycleBinRepository(private val context: Context) {
     /**
      * Restores trashed photos back into Pictures/Retrevni/ losslessly and removes them from bin.
      */
-    suspend fun restoreFromBin(ids: Set<String>): Int = withContext(Dispatchers.IO) {
+    suspend fun restoreFromBin(ids: Set<String>, outputTreeUri: Uri? = null): Int = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext 0
         val current = readManifest()
         val remaining = ArrayList<TrashedPhoto>(current.size)
@@ -131,7 +131,12 @@ class RecycleBinRepository(private val context: Context) {
         for (item in current) {
             if (item.id in ids) {
                 if (item.file.exists()) {
-                    GallerySaver.saveImage(context, item.displayName, item.mimeType) { out ->
+                    GallerySaver.saveImage(
+                        context = context,
+                        displayName = item.displayName,
+                        mimeType = item.mimeType,
+                        outputTreeUri = outputTreeUri
+                    ) { out ->
                         item.file.inputStream().use { input -> input.copyTo(out) }
                     }
                     item.file.delete()

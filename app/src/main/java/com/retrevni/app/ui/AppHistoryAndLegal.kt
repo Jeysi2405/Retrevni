@@ -25,6 +25,25 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.1.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Dedicated Split Compare slider directly below the photo"),
+                ChangeEntry(ChangeKind.ADDED, "Subtle mini-dot grid background in Light Mode"),
+                ChangeEntry(ChangeKind.ADDED, "Device folder picker for choosing where Output Folder saves photos"),
+                ChangeEntry(ChangeKind.ADDED, "Confirmation prompts before deleting or restoring photos in Albums and Recycle Bin"),
+                ChangeEntry(ChangeKind.CHANGED, "Arranged transform tools into a balanced 2-column grid below the photo"),
+                ChangeEntry(ChangeKind.CHANGED, "Matched Reset button style and size to the Save pill button"),
+                ChangeEntry(ChangeKind.CHANGED, "Raised the photo position slightly for cleaner spacing above controls"),
+                ChangeEntry(ChangeKind.CHANGED, "Slowed down the lightning download animation"),
+                ChangeEntry(ChangeKind.CHANGED, "Updated main screen Light Mode buttons to pure black with white icon and text"),
+                ChangeEntry(ChangeKind.CHANGED, "Defaulted saved filenames to retrevni_ prefix"),
+                ChangeEntry(ChangeKind.CHANGED, "Renamed the albums screen title to Albums and moved Share & Edit into a three-dot menu"),
+                ChangeEntry(ChangeKind.REMOVED, "Slider arrows icon from the photo split outline"),
+                ChangeEntry(ChangeKind.REMOVED, "Filename Format setting option"),
+                ChangeEntry(ChangeKind.REMOVED, "Delete notification banner in Albums"),
+            )
+        ),
+        VersionChangelog(
             version = "2.0.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Light Mode theme with System / Light / Dark appearance switcher in Settings"),

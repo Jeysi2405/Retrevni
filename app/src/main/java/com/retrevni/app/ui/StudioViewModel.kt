@@ -2,6 +2,7 @@ package com.retrevni.app.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.retrevni.app.BuildConfig
@@ -134,17 +135,34 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(preferences = it.preferences.copy(stripExifMetadata = strip)) }
     }
 
-    fun setOutputFolderName(rawFolder: String) {
-        val clean = prefsRepo.setOutputFolderName(rawFolder)
-        _uiState.update { it.copy(preferences = it.preferences.copy(outputFolderName = clean)) }
+    fun setOutputTreeUri(treeUri: Uri) {
+        val label = prefsRepo.setOutputTreeUri(treeUri)
+        _uiState.update {
+            it.copy(
+                preferences = it.preferences.copy(
+                    outputTreeUri = treeUri.toString(),
+                    outputFolderDisplayName = label
+                )
+            )
+        }
         if (_uiState.value.isAlbumOpen) {
             refreshAlbumPhotos()
         }
     }
 
-    fun setFilenameFormat(format: FilenameFormat) {
-        prefsRepo.setFilenameFormat(format)
-        _uiState.update { it.copy(preferences = it.preferences.copy(filenameFormat = format)) }
+    fun resetOutputFolderToDefault() {
+        val defaultLabel = prefsRepo.resetOutputFolderToDefault()
+        _uiState.update {
+            it.copy(
+                preferences = it.preferences.copy(
+                    outputTreeUri = null,
+                    outputFolderDisplayName = defaultLabel
+                )
+            )
+        }
+        if (_uiState.value.isAlbumOpen) {
+            refreshAlbumPhotos()
+        }
     }
 
     fun addPhotos(uris: List<Uri>) {
@@ -465,8 +483,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshAlbumPhotos() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingAlbum = true) }
-            val folder = _uiState.value.preferences.outputFolderName
-            val loadedAlbum = runCatching { galleryRepo.loadRetrevniAlbumPhotos(folder) }.getOrDefault(emptyList())
+            val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
+            val loadedAlbum = runCatching { galleryRepo.loadRetrevniAlbumPhotos(treeUri) }.getOrDefault(emptyList())
             val loadedBin = runCatching { recycleBinRepo.loadAndPurgeExpired() }.getOrDefault(emptyList())
             _uiState.update {
                 it.copy(
@@ -480,7 +498,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveAlbumPhotosCopy(selected: List<DevicePhoto>) {
         if (selected.isEmpty()) return
-        val folder = _uiState.value.preferences.outputFolderName
+        val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
         viewModelScope.launch {
             val savedCount = withContext(Dispatchers.IO) {
                 var count = 0
@@ -491,7 +509,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         val base = if (dot > 0) photo.displayName.substring(0, dot) else photo.displayName
                         val ext = if (dot > 0) photo.displayName.substring(dot) else ".jpg"
                         val copyName = "${base}_copy$ext"
-                        GallerySaver.saveImage(appContext, copyName, mime, albumName = folder) { out ->
+                        GallerySaver.saveImage(appContext, copyName, mime, outputTreeUri = treeUri) { out ->
                             appContext.contentResolver.openInputStream(photo.uri)?.use { input ->
                                 input.copyTo(out)
                             }
@@ -514,21 +532,23 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         if (selected.isEmpty()) return
         viewModelScope.launch {
             val needConsent = ArrayList<Uri>()
-            var movedCount = 0
 
             withContext(Dispatchers.IO) {
                 for (photo in selected) {
                     val backedUp = runCatching { recycleBinRepo.moveToBin(photo) }.isSuccess
                     if (!backedUp) continue
-                    movedCount++
 
-                    try {
-                        val deletedRows = appContext.contentResolver.delete(photo.uri, null, null)
-                        if (deletedRows <= 0) {
+                    if (DocumentsContract.isDocumentUri(appContext, photo.uri)) {
+                        runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, photo.uri) }
+                    } else {
+                        try {
+                            val deletedRows = appContext.contentResolver.delete(photo.uri, null, null)
+                            if (deletedRows <= 0) {
+                                needConsent.add(photo.uri)
+                            }
+                        } catch (_: SecurityException) {
                             needConsent.add(photo.uri)
                         }
-                    } catch (_: SecurityException) {
-                        needConsent.add(photo.uri)
                     }
                 }
             }
@@ -536,17 +556,16 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             if (needConsent.isNotEmpty()) {
                 onNeedSystemDeleteConsent(needConsent)
             }
+            _uiState.update { it.copy(albumBanner = null) }
             refreshAlbumPhotos()
-            if (movedCount > 0) {
-                _uiState.update { it.copy(albumBanner = "Moved to Recycle Bin ($movedCount)") }
-            }
         }
     }
 
     fun restoreFromBin(ids: Set<String>) {
         if (ids.isEmpty()) return
+        val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
         viewModelScope.launch {
-            val restored = runCatching { recycleBinRepo.restoreFromBin(ids) }.getOrDefault(0)
+            val restored = runCatching { recycleBinRepo.restoreFromBin(ids, treeUri) }.getOrDefault(0)
             refreshAlbumPhotos()
             if (restored > 0) {
                 _uiState.update { it.copy(albumBanner = "Restored ($restored)") }
@@ -698,8 +717,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     saveOptions = SaveOptions(
                         userTransform = target.transform,
                         stripExifMetadata = prefs.stripExifMetadata,
-                        outputFolderName = prefs.outputFolderName,
-                        filenameFormat = prefs.filenameFormat
+                        outputTreeUri = prefs.outputTreeUri?.let(Uri::parse),
+                        filenameFormat = FilenameFormat.PREFIX_RETREVNI
                     )
                 )
             }
@@ -756,8 +775,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                 saveOptions = SaveOptions(
                                     userTransform = photo.transform,
                                     stripExifMetadata = prefs.stripExifMetadata,
-                                    outputFolderName = prefs.outputFolderName,
-                                    filenameFormat = prefs.filenameFormat
+                                    outputTreeUri = prefs.outputTreeUri?.let(Uri::parse),
+                                    filenameFormat = FilenameFormat.PREFIX_RETREVNI
                                 )
                             )
                         }

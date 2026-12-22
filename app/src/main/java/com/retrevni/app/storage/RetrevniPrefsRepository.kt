@@ -1,6 +1,8 @@
 package com.retrevni.app.storage
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 
 enum class ThemeMode(val label: String) {
     SYSTEM("System"),
@@ -18,9 +20,12 @@ enum class FilenameFormat(val label: String, val example: String) {
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val stripExifMetadata: Boolean = false,
-    val outputFolderName: String = GallerySaver.DEFAULT_ALBUM_NAME,
-    val filenameFormat: FilenameFormat = FilenameFormat.SUFFIX_INVERTED,
-)
+    val outputTreeUri: String? = null,
+    val outputFolderDisplayName: String = "Pictures/Retrevni",
+) {
+    val albumTitle: String
+        get() = outputFolderDisplayName.substringAfterLast('/').ifBlank { GallerySaver.DEFAULT_ALBUM_NAME }
+}
 
 class RetrevniPrefsRepository(context: Context) {
 
@@ -31,19 +36,15 @@ class RetrevniPrefsRepository(context: Context) {
             ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
             ?: ThemeMode.SYSTEM
 
-        val format = prefs.getString(KEY_FILENAME_FORMAT, FilenameFormat.SUFFIX_INVERTED.name)
-            ?.let { runCatching { FilenameFormat.valueOf(it) }.getOrNull() }
-            ?: FilenameFormat.SUFFIX_INVERTED
-
-        val folder = sanitizeFolderName(
-            prefs.getString(KEY_OUTPUT_FOLDER, GallerySaver.DEFAULT_ALBUM_NAME)
-        )
+        val treeUri = prefs.getString(KEY_OUTPUT_TREE_URI, null)?.takeIf { it.isNotBlank() }
+        val display = prefs.getString(KEY_OUTPUT_DISPLAY, null)?.takeIf { it.isNotBlank() }
+            ?: "Pictures/${GallerySaver.DEFAULT_ALBUM_NAME}"
 
         return UserPreferences(
             themeMode = theme,
             stripExifMetadata = prefs.getBoolean(KEY_STRIP_EXIF, false),
-            outputFolderName = folder,
-            filenameFormat = format
+            outputTreeUri = treeUri,
+            outputFolderDisplayName = display
         )
     }
 
@@ -55,21 +56,29 @@ class RetrevniPrefsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_STRIP_EXIF, strip).apply()
     }
 
-    fun setOutputFolderName(rawFolder: String): String {
-        val clean = sanitizeFolderName(rawFolder)
-        prefs.edit().putString(KEY_OUTPUT_FOLDER, clean).apply()
-        return clean
+    fun setOutputTreeUri(treeUri: Uri): String {
+        val label = extractReadableFolderPath(treeUri)
+        prefs.edit()
+            .putString(KEY_OUTPUT_TREE_URI, treeUri.toString())
+            .putString(KEY_OUTPUT_DISPLAY, label)
+            .apply()
+        return label
     }
 
-    fun setFilenameFormat(format: FilenameFormat) {
-        prefs.edit().putString(KEY_FILENAME_FORMAT, format.name).apply()
+    fun resetOutputFolderToDefault(): String {
+        val defaultLabel = "Pictures/${GallerySaver.DEFAULT_ALBUM_NAME}"
+        prefs.edit()
+            .remove(KEY_OUTPUT_TREE_URI)
+            .putString(KEY_OUTPUT_DISPLAY, defaultLabel)
+            .apply()
+        return defaultLabel
     }
 
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_STRIP_EXIF = "strip_exif"
-        private const val KEY_OUTPUT_FOLDER = "output_folder"
-        private const val KEY_FILENAME_FORMAT = "filename_format"
+        private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
+        private const val KEY_OUTPUT_DISPLAY = "output_display_name"
 
         private val invalidFolderChars = Regex("""[\\/:*?"<>|.]""")
 
@@ -79,6 +88,16 @@ class RetrevniPrefsRepository(context: Context) {
                 ?.take(32)
                 ?.ifBlank { GallerySaver.DEFAULT_ALBUM_NAME }
                 ?: GallerySaver.DEFAULT_ALBUM_NAME
+        }
+
+        fun extractReadableFolderPath(treeUri: Uri): String {
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            if (!docId.isNullOrBlank()) {
+                val pathPart = docId.substringAfter(':', docId).trim('/')
+                if (pathPart.isNotBlank()) return pathPart
+            }
+            return treeUri.lastPathSegment?.substringAfter(':')?.trim('/')?.ifBlank { "Custom Folder" }
+                ?: "Custom Folder"
         }
     }
 }

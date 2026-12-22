@@ -111,6 +111,20 @@ class MainActivity : ComponentActivity() {
                     studioViewModel.openPhotoPicker(loadPhotos = granted)
                 }
 
+                // Real Android folder picker (SAF) so the user can choose where saved photos go
+                val outputFolderPickerLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.OpenDocumentTree()
+                ) { treeUri ->
+                    if (treeUri != null) {
+                        runCatching {
+                            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            contentResolver.takePersistableUriPermission(treeUri, flags)
+                        }
+                        studioViewModel.setOutputTreeUri(treeUri)
+                    }
+                }
+
                 val mediaDeleteConsentLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.StartIntentSenderForResult()
                 ) {
@@ -248,8 +262,8 @@ class MainActivity : ComponentActivity() {
                     onCloseSettings = { studioViewModel.closeSettings() },
                     onSelectThemeMode = { mode -> studioViewModel.setThemeMode(mode) },
                     onToggleStripExif = { strip -> studioViewModel.setStripExifMetadata(strip) },
-                    onSetOutputFolder = { folder -> studioViewModel.setOutputFolderName(folder) },
-                    onSelectFilenameFormat = { fmt -> studioViewModel.setFilenameFormat(fmt) },
+                    onChooseOutputFolder = { outputFolderPickerLauncher.launch(null) },
+                    onResetOutputFolder = { studioViewModel.resetOutputFolderToDefault() },
                     onCheckUpdates = { studioViewModel.checkForUpdates() },
                     onDownloadUpdate = {
                         studioViewModel.downloadUpdate { apkFile ->

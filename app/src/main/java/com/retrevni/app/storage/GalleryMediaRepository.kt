@@ -3,6 +3,7 @@ package com.retrevni.app.storage
 import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,14 +51,66 @@ class GalleryMediaRepository(private val context: Context) {
     )
 
     /**
-     * Loads photos saved by Retrevni in Pictures/<albumName>/.
+     * Loads photos saved by Retrevni either from a user-chosen SAF folder ([outputTreeUri])
+     * or from Pictures/Retrevni/ via MediaStore.
      */
     suspend fun loadRetrevniAlbumPhotos(
-        albumName: String = GallerySaver.DEFAULT_ALBUM_NAME,
-    ): List<DevicePhoto> = queryPhotos(
-        selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?",
-        selectionArgs = arrayOf(RetrevniPrefsRepository.sanitizeFolderName(albumName))
-    )
+        outputTreeUri: Uri? = null,
+    ): List<DevicePhoto> {
+        if (outputTreeUri != null) {
+            return queryDocumentTreePhotos(outputTreeUri)
+        }
+        return queryPhotos(
+            selection = "${MediaStore.Images.Media.BUCKET_DISPLAY_NAME} = ?",
+            selectionArgs = arrayOf(GallerySaver.DEFAULT_ALBUM_NAME)
+        )
+    }
+
+    private suspend fun queryDocumentTreePhotos(treeUri: Uri): List<DevicePhoto> =
+        withContext(Dispatchers.IO) {
+            val photos = ArrayList<DevicePhoto>()
+            val parentDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                ?: return@withContext emptyList()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+
+            runCatching {
+                context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+
+                    while (cursor.moveToNext()) {
+                        val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
+                        if (!mime.startsWith("image/", ignoreCase = true)) continue
+
+                        val docId = cursor.getString(idCol)
+                        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                        val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "photo.jpg" else "photo.jpg"
+                        val modifiedSec = if (modCol >= 0) cursor.getLong(modCol) / 1000L else 0L
+
+                        photos.add(
+                            DevicePhoto(
+                                mediaId = docId.hashCode().toLong() and 0x7FFFFFFFL,
+                                uri = docUri,
+                                displayName = name,
+                                bucketName = RetrevniPrefsRepository.extractReadableFolderPath(treeUri),
+                                width = 0,
+                                height = 0,
+                                dateAddedSec = modifiedSec
+                            )
+                        )
+                    }
+                }
+            }
+            photos.sortedByDescending { it.dateAddedSec }
+        }
 
     private suspend fun queryPhotos(
         selection: String?,

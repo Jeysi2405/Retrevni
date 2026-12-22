@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.File
 import java.io.FileOutputStream
@@ -17,20 +18,51 @@ object GallerySaver {
     const val ALBUM_NAME = DEFAULT_ALBUM_NAME
 
     /**
-     * Saves an image into Pictures/<albumName>/ without modifying original files.
+     * Saves an image either into a user-chosen SAF document tree folder ([outputTreeUri])
+     * or into Pictures/Retrevni/ via MediaStore when [outputTreeUri] is null.
      */
     fun saveImage(
         context: Context,
         displayName: String,
         mimeType: String,
         albumName: String = DEFAULT_ALBUM_NAME,
+        outputTreeUri: Uri? = null,
         writer: (OutputStream) -> Unit,
     ): Uri {
+        if (outputTreeUri != null) {
+            return saveWithDocumentTree(context, outputTreeUri, displayName, mimeType, writer)
+        }
         val cleanAlbum = RetrevniPrefsRepository.sanitizeFolderName(albumName)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             saveWithMediaStoreQ(context, displayName, mimeType, cleanAlbum, writer)
         } else {
             saveLegacyPicturesDir(context, displayName, mimeType, cleanAlbum, writer)
+        }
+    }
+
+    private fun saveWithDocumentTree(
+        context: Context,
+        treeUri: Uri,
+        displayName: String,
+        mimeType: String,
+        writer: (OutputStream) -> Unit,
+    ): Uri {
+        val resolver = context.contentResolver
+        val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+
+        val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, mimeType, displayName)
+            ?: throw IOException("Could not create file in chosen output folder")
+
+        try {
+            resolver.openOutputStream(createdUri)?.use { out ->
+                writer(out)
+                out.flush()
+            } ?: throw IOException("Could not open output stream in chosen folder")
+            return createdUri
+        } catch (t: Throwable) {
+            runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+            throw t
         }
     }
 
