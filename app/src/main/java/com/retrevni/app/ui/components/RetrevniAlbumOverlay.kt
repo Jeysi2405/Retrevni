@@ -285,7 +285,7 @@ fun RetrevniAlbumOverlay(
                                     Spacer(modifier = Modifier.width(4.dp))
 
                                     Text(
-                                        text = if (albumPhotos.isEmpty()) "Albums" else "Albums (${albumPhotos.size})",
+                                        text = "Albums",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = StudioColors.TextPrimary,
                                         maxLines = 1,
@@ -349,6 +349,15 @@ fun RetrevniAlbumOverlay(
                                     }
                                 }
                             }
+                        }
+
+                        if (!isAlbumSelectionMode && albumPhotos.isNotEmpty()) {
+                            Text(
+                                text = "${albumPhotos.size} ${if (albumPhotos.size == 1) "Photo" else "Photos"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioColors.TextSecondary,
+                                modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
+                            )
                         }
 
                         if (albumBanner != null) {
@@ -452,7 +461,7 @@ fun RetrevniAlbumOverlay(
                                     .padding(bottom = 14.dp, start = 12.dp, end = 12.dp)
                             ) {
                                 FrostedFloatingNavBar(
-                                    horizontalPadding = 10.dp,
+                                    horizontalPadding = 4.dp,
                                     itemSpacing = 2.dp
                                 ) {
                                     FrostedNavActionItem(
@@ -460,7 +469,7 @@ fun RetrevniAlbumOverlay(
                                         label = "Edit",
                                         enabled = true,
                                         tint = StudioColors.TextPrimary,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
                                         onClick = {
                                             selectedAlbumIds.clear()
                                             onEditPhotos(selectedPhotos)
@@ -471,7 +480,7 @@ fun RetrevniAlbumOverlay(
                                         label = "Share",
                                         enabled = true,
                                         tint = StudioColors.TextPrimary,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
                                         onClick = {
                                             selectedAlbumIds.clear()
                                             onSharePhotos(selectedPhotos)
@@ -482,7 +491,8 @@ fun RetrevniAlbumOverlay(
                                         label = "Save",
                                         enabled = true,
                                         tint = StudioColors.AccentBlueSoft,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
+                                        highlightColor = StudioColors.AccentBlue,
                                         onClick = {
                                             selectedAlbumIds.clear()
                                             onSavePhotos(selectedPhotos)
@@ -493,7 +503,8 @@ fun RetrevniAlbumOverlay(
                                         label = "Delete",
                                         enabled = true,
                                         tint = StudioColors.Danger,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
+                                        highlightColor = StudioColors.Danger,
                                         onClick = {
                                             pendingConfirm = AlbumConfirmAction.DeleteFromAlbum(
                                                 photos = selectedPhotos,
@@ -563,7 +574,7 @@ fun RetrevniAlbumOverlay(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = if (trashedPhotos.isEmpty()) "Recycle Bin" else "Recycle Bin (${trashedPhotos.size})",
+                                        text = "Recycle Bin",
                                         style = MaterialTheme.typography.titleLarge,
                                         color = StudioColors.TextPrimary,
                                         maxLines = 1,
@@ -597,6 +608,15 @@ fun RetrevniAlbumOverlay(
                                     }
                                 }
                             }
+                        }
+
+                        if (!isBinSelectionMode && trashedPhotos.isNotEmpty()) {
+                            Text(
+                                text = "${trashedPhotos.size} ${if (trashedPhotos.size == 1) "Photo" else "Photos"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioColors.TextSecondary,
+                                modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
+                            )
                         }
 
                         Box(
@@ -761,16 +781,15 @@ fun RetrevniAlbumOverlay(
                                     .padding(bottom = 14.dp)
                             ) {
                                 FrostedFloatingNavBar(
-                                    horizontalPadding = 14.dp,
-                                    itemSpacing = 10.dp
+                                    horizontalPadding = 4.dp,
+                                    itemSpacing = 2.dp
                                 ) {
                                     FrostedNavActionItem(
                                         icon = PhosphorIcons.Regular.ArrowCounterClockwise,
                                         label = "Restore",
                                         enabled = true,
                                         tint = StudioColors.AccentBlueSoft,
-                                        minWidth = 92.dp,
-                                        highlighted = true,
+                                        minWidth = 104.dp,
                                         highlightColor = StudioColors.AccentBlue,
                                         onClick = {
                                             pendingConfirm = AlbumConfirmAction.RestoreFromBin(selectedBinIds.toSet())
@@ -781,8 +800,7 @@ fun RetrevniAlbumOverlay(
                                         label = "Delete",
                                         enabled = true,
                                         tint = StudioColors.Danger,
-                                        minWidth = 92.dp,
-                                        highlighted = true,
+                                        minWidth = 104.dp,
                                         highlightColor = StudioColors.Danger,
                                         onClick = {
                                             pendingConfirm = AlbumConfirmAction.DeletePermanently(selectedBinIds.toSet())
@@ -899,6 +917,24 @@ fun RetrevniAlbumOverlay(
                                             translationY = pan.y
                                         }
                                 )
+
+                                photo.dateTakenLabel?.let { dateTaken ->
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.58f))
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = dateTaken,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))
@@ -910,7 +946,7 @@ fun RetrevniAlbumOverlay(
                                 contentAlignment = Alignment.Center
                             ) {
                                 FrostedFloatingNavBar(
-                                    horizontalPadding = 10.dp,
+                                    horizontalPadding = 4.dp,
                                     itemSpacing = 2.dp
                                 ) {
                                     FrostedNavActionItem(
@@ -918,7 +954,7 @@ fun RetrevniAlbumOverlay(
                                         label = "Edit",
                                         enabled = true,
                                         tint = StudioColors.TextPrimary,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
                                         onClick = {
                                             previewPhoto = null
                                             onEditPhotos(listOf(photo))
@@ -929,7 +965,7 @@ fun RetrevniAlbumOverlay(
                                         label = "Share",
                                         enabled = true,
                                         tint = StudioColors.TextPrimary,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
                                         onClick = { onSharePhotos(listOf(photo)) }
                                     )
                                     FrostedNavActionItem(
@@ -937,7 +973,8 @@ fun RetrevniAlbumOverlay(
                                         label = "Save",
                                         enabled = true,
                                         tint = StudioColors.AccentBlueSoft,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
+                                        highlightColor = StudioColors.AccentBlue,
                                         onClick = { onSavePhotos(listOf(photo)) }
                                     )
                                     FrostedNavActionItem(
@@ -945,7 +982,8 @@ fun RetrevniAlbumOverlay(
                                         label = "Delete",
                                         enabled = true,
                                         tint = StudioColors.Danger,
-                                        minWidth = 68.dp,
+                                        minWidth = 72.dp,
+                                        highlightColor = StudioColors.Danger,
                                         onClick = {
                                             pendingConfirm = AlbumConfirmAction.DeleteFromAlbum(
                                                 photos = listOf(photo),

@@ -16,6 +16,7 @@ import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.FilenameFormat
 import com.retrevni.app.storage.GalleryMediaRepository
 import com.retrevni.app.storage.GallerySaver
+import com.retrevni.app.storage.PhotoDateFormatter
 import com.retrevni.app.storage.RecycleBinRepository
 import com.retrevni.app.storage.RetrevniPrefsRepository
 import com.retrevni.app.storage.ThemeMode
@@ -48,6 +49,7 @@ data class PhotoItem(
     val displayName: String = "photo",
     val width: Int = 0,
     val height: Int = 0,
+    val dateTakenMillis: Long = 0L,
     val format: DetectedImageFormat? = null,
     val transform: JpegTransformOp = JpegTransformOp.NONE,
     val isSelected: Boolean = true,
@@ -62,6 +64,9 @@ data class PhotoItem(
 
     val resolutionLabel: String?
         get() = if (effectiveWidth > 0 && effectiveHeight > 0) "${effectiveWidth} × ${effectiveHeight}" else null
+
+    val dateTakenLabel: String?
+        get() = PhotoDateFormatter.format(dateTakenMillis)
 }
 
 data class BatchSaveProgress(
@@ -255,6 +260,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                                             displayName = meta.displayName,
                                             width = meta.width,
                                             height = meta.height,
+                                            dateTakenMillis = meta.dateTakenMillis,
                                             format = meta.format
                                         )
                                     } else {

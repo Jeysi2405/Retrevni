@@ -1107,6 +1107,24 @@ private fun FittedPhotoStage(
                         }
                     }
             ) {
+                photo.dateTakenLabel?.let { dateTaken ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(14.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.58f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = dateTaken,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
                 if (fileTypeLabel != null) {
                     Box(
                         modifier = Modifier

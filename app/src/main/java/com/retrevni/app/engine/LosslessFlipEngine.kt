@@ -8,6 +8,8 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import com.retrevni.app.storage.FilenameFormat
@@ -19,12 +21,15 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Locale
 
 data class PhotoMetadata(
     val displayName: String,
     val width: Int,
     val height: Int,
     val format: DetectedImageFormat,
+    val dateTakenMillis: Long = 0L,
 )
 
 data class FlipSaveResult(
@@ -60,14 +65,25 @@ class LosslessFlipEngine(private val context: Context) {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 
-        val exifOrientation = runCatching {
+        var exifOrientation = ExifInterface.ORIENTATION_NORMAL
+        var exifDateMillis = 0L
+        runCatching {
             resolver.openInputStream(uri)?.use { input ->
-                ExifInterface(input).getAttributeInt(
+                val exif = ExifInterface(input)
+                exifOrientation = exif.getAttributeInt(
                     ExifInterface.TAG_ORIENTATION,
                     ExifInterface.ORIENTATION_NORMAL
                 )
+                val rawDate = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+                if (!rawDate.isNullOrBlank()) {
+                    exifDateMillis = parseExifDateMillis(rawDate)
+                }
             }
-        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        }
+
+        val dateTakenMillis = if (exifDateMillis > 0L) exifDateMillis else queryDateTakenMillis(uri)
 
         val (width, height) = OrientationMath.displayDimensions(
             rawWidth = options.outWidth.coerceAtLeast(0),
@@ -79,8 +95,51 @@ class LosslessFlipEngine(private val context: Context) {
             displayName = displayName,
             width = width,
             height = height,
-            format = format
+            format = format,
+            dateTakenMillis = dateTakenMillis
         )
+    }
+
+    private fun parseExifDateMillis(raw: String): Long {
+        return runCatching {
+            val fmt = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
+            fmt.parse(raw.trim())?.time ?: 0L
+        }.getOrDefault(0L)
+    }
+
+    private fun queryDateTakenMillis(uri: Uri): Long {
+        return runCatching {
+            val cols = arrayOf(
+                MediaStore.Images.Media.DATE_TAKEN,
+                MediaStore.Images.Media.DATE_MODIFIED,
+                MediaStore.Images.Media.DATE_ADDED,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+            )
+            context.contentResolver.query(uri, cols, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use 0L
+                val takenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
+                if (takenCol >= 0) {
+                    val taken = cursor.getLong(takenCol)
+                    if (taken > 0L) return@use taken
+                }
+                val docModCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                if (docModCol >= 0) {
+                    val mod = cursor.getLong(docModCol)
+                    if (mod > 0L) return@use mod
+                }
+                val modCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+                if (modCol >= 0) {
+                    val modSec = cursor.getLong(modCol)
+                    if (modSec > 0L) return@use modSec * 1000L
+                }
+                val addCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                if (addCol >= 0) {
+                    val addSec = cursor.getLong(addCol)
+                    if (addSec > 0L) return@use addSec * 1000L
+                }
+                0L
+            } ?: 0L
+        }.getOrDefault(0L)
     }
 
     /**

@@ -25,6 +25,15 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.4.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Date taken badge in the top-left corner of photos"),
+                ChangeEntry(ChangeKind.CHANGED, "Redesigned the frosted glass floating nav bar to match a sleek concentric glass pill with press-only highlight fill"),
+                ChangeEntry(ChangeKind.CHANGED, "Moved the photo count below the back arrow on Albums and Recycle Bin screens"),
+                ChangeEntry(ChangeKind.REMOVED, "Count numbers beside the Albums and Recycle Bin titles"),
+            )
+        ),
+        VersionChangelog(
             version = "2.3.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Frosted glass floating navigation bars across Photo Picker, Albums, and Recycle Bin"),

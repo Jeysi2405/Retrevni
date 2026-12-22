@@ -601,6 +601,8 @@ fun InAppPhotoPickerDialog(
                     )
 
                     FrostedFloatingNavBar(
+                        horizontalPadding = 4.dp,
+                        itemSpacing = 2.dp,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 14.dp)
@@ -610,8 +612,7 @@ fun InAppPhotoPickerDialog(
                             label = "Cancel",
                             enabled = hasSelection,
                             tint = cancelTint,
-                            minWidth = 92.dp,
-                            highlighted = hasSelection,
+                            minWidth = 104.dp,
                             highlightColor = StudioColors.Danger,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -623,8 +624,7 @@ fun InAppPhotoPickerDialog(
                             label = if (hasSelection) "Select (${selectedUris.size})" else "Select",
                             enabled = hasSelection,
                             tint = selectTint,
-                            minWidth = 98.dp,
-                            highlighted = hasSelection,
+                            minWidth = 108.dp,
                             highlightColor = StudioColors.AccentBlue,
                             onClick = { onConfirmSelection(selectedUris.toList()) }
                         )

@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -291,45 +292,44 @@ fun OutlinedThreeDotButton(
 }
 
 /**
- * Frosted glass floating capsule navigation bar used across Photo Picker, Albums, and Recycle Bin.
- * Combines translucent tinted glass, a soft top specular sheen, luminous hairline border,
- * and API 31+ subtle glass haze while keeping foreground icons & labels razor-sharp.
+ * Concentric frosted-glass floating capsule navigation bar inspired by translucent liquid glass.
+ * Keeps a tight 4.dp rim padding so each item's pressed pill nests cleanly inside the outer border.
  */
 @Composable
 fun FrostedFloatingNavBar(
     modifier: Modifier = Modifier,
-    horizontalPadding: Dp = 12.dp,
-    itemSpacing: Dp = 6.dp,
+    horizontalPadding: Dp = 4.dp,
+    itemSpacing: Dp = 2.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
     val isDark = LocalStudioColors.current.isDark
     val glassFill = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFF1F2430).copy(alpha = 0.78f),
-                Color(0xFF0E1117).copy(alpha = 0.84f)
+                Color(0xFF282624).copy(alpha = 0.72f),
+                Color(0xFF171615).copy(alpha = 0.80f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.86f),
-                Color(0xFFF1F5F9).copy(alpha = 0.78f)
+                Color.White.copy(alpha = 0.84f),
+                Color(0xFFEFF2F7).copy(alpha = 0.76f)
             )
         )
     }
     val glassBorder = if (isDark) {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.28f),
-                Color.White.copy(alpha = 0.08f)
+                Color.White.copy(alpha = 0.36f),
+                Color.White.copy(alpha = 0.14f)
             )
         )
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                Color(0xFF94A3B8).copy(alpha = 0.35f)
+                Color.White.copy(alpha = 0.96f),
+                Color(0xFF94A3B8).copy(alpha = 0.36f)
             )
         )
     }
@@ -337,10 +337,10 @@ fun FrostedFloatingNavBar(
     Box(
         modifier = modifier
             .shadow(
-                elevation = if (isDark) 20.dp else 14.dp,
+                elevation = if (isDark) 22.dp else 14.dp,
                 shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.18f)
+                ambientColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f),
+                spotColor = Color.Black.copy(alpha = if (isDark) 0.58f else 0.18f)
             )
             .clip(CircleShape)
     ) {
@@ -350,7 +350,7 @@ fun FrostedFloatingNavBar(
                 .matchParentSize()
                 .then(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        Modifier.blur(18.dp, BlurredEdgeTreatment.Rectangle)
+                        Modifier.blur(20.dp, BlurredEdgeTreatment.Rectangle)
                     } else {
                         Modifier
                     }
@@ -358,14 +358,14 @@ fun FrostedFloatingNavBar(
                 .background(glassFill)
         )
 
-        // Subtle glass specular highlight strip across upper half
+        // Subtle glass specular sheen across top edge + luminous rim outline
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.52f),
-                        0.45f to Color.Transparent,
+                        0f to Color.White.copy(alpha = if (isDark) 0.13f else 0.55f),
+                        0.42f to Color.Transparent,
                         1f to Color.Transparent
                     )
                 )
@@ -373,7 +373,7 @@ fun FrostedFloatingNavBar(
         )
 
         Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
             content = content
@@ -383,6 +383,7 @@ fun FrostedFloatingNavBar(
 
 /**
  * Interactive icon + label-below item inside a [FrostedFloatingNavBar].
+ * Transparent at rest; displays the concentric frosted pill fill ONLY when pressed or clicked.
  */
 @Composable
 fun FrostedNavActionItem(
@@ -392,23 +393,43 @@ fun FrostedNavActionItem(
     tint: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    minWidth: Dp = 74.dp,
+    minWidth: Dp = 76.dp,
     highlighted: Boolean = false,
-    highlightColor: Color = StudioColors.AccentBlue,
+    highlightColor: Color? = null,
 ) {
+    val isDark = LocalStudioColors.current.isDark
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    var clickPulseToken by remember { mutableIntStateOf(0) }
+    var isClickFlashing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(clickPulseToken) {
+        if (clickPulseToken > 0) {
+            isClickFlashing = true
+            delay(240L)
+            isClickFlashing = false
+        }
+    }
+
+    val showPillFill = enabled && (isPressed || isClickFlashing)
+
     val iconScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.22f else 1f,
+        targetValue = if (isPressed && enabled) 1.16f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "frosted_nav_icon_scale"
     )
+
+    val activeFillColor = when {
+        highlightColor != null -> highlightColor.copy(alpha = if (isDark) 0.28f else 0.18f)
+        isDark -> Color.White.copy(alpha = 0.22f)
+        else -> Color.Black.copy(alpha = 0.09f)
+    }
     val itemBg by animateColorAsState(
-        targetValue = if (highlighted && enabled) highlightColor.copy(alpha = 0.16f) else Color.Transparent,
-        animationSpec = tween(200),
+        targetValue = if (showPillFill) activeFillColor else Color.Transparent,
+        animationSpec = tween(durationMillis = if (showPillFill) 90 else 220),
         label = "frosted_nav_item_bg"
     )
 
@@ -417,34 +438,37 @@ fun FrostedNavActionItem(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .widthIn(min = minWidth)
-            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.89f)
+            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.92f)
             .clip(CircleShape)
             .background(itemBg)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
-                onClick = onClick
+                onClick = {
+                    clickPulseToken += 1
+                    onClick()
+                }
             )
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
             modifier = Modifier
-                .size(20.dp)
+                .size(22.dp)
                 .graphicsLayer {
                     scaleX = iconScale
                     scaleY = iconScale
                 }
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
             color = tint,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1
         )
     }

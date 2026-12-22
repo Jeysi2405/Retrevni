@@ -16,7 +16,21 @@ data class DevicePhoto(
     val width: Int,
     val height: Int,
     val dateAddedSec: Long,
-)
+    val dateTakenMillis: Long = dateAddedSec * 1000L,
+) {
+    val dateTakenLabel: String?
+        get() = PhotoDateFormatter.format(dateTakenMillis)
+}
+
+object PhotoDateFormatter {
+    fun format(millis: Long): String? {
+        if (millis <= 0L) return null
+        return runCatching {
+            val fmt = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
+            fmt.format(java.util.Date(millis))
+        }.getOrNull()
+    }
+}
 
 data class PhotoBucket(
     val name: String,
@@ -93,7 +107,8 @@ class GalleryMediaRepository(private val context: Context) {
                         val docId = cursor.getString(idCol)
                         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
                         val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "photo.jpg" else "photo.jpg"
-                        val modifiedSec = if (modCol >= 0) cursor.getLong(modCol) / 1000L else 0L
+                        val modifiedMs = if (modCol >= 0) cursor.getLong(modCol) else 0L
+                        val modifiedSec = modifiedMs / 1000L
 
                         photos.add(
                             DevicePhoto(
@@ -103,7 +118,8 @@ class GalleryMediaRepository(private val context: Context) {
                                 bucketName = RetrevniPrefsRepository.extractReadableFolderPath(treeUri),
                                 width = 0,
                                 height = 0,
-                                dateAddedSec = modifiedSec
+                                dateAddedSec = modifiedSec,
+                                dateTakenMillis = modifiedMs
                             )
                         )
                     }
@@ -124,6 +140,7 @@ class GalleryMediaRepository(private val context: Context) {
             MediaStore.Images.Media.WIDTH,
             MediaStore.Images.Media.HEIGHT,
             MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.DATE_TAKEN,
         )
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
 
@@ -140,6 +157,7 @@ class GalleryMediaRepository(private val context: Context) {
             val widthCol = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
             val heightCol = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
             val dateCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+            val takenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -156,6 +174,8 @@ class GalleryMediaRepository(private val context: Context) {
                 val width = if (widthCol >= 0) cursor.getInt(widthCol) else 0
                 val height = if (heightCol >= 0) cursor.getInt(heightCol) else 0
                 val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
+                val rawTaken = if (takenCol >= 0) cursor.getLong(takenCol) else 0L
+                val dateTakenMs = if (rawTaken > 0L) rawTaken else dateAdded * 1000L
 
                 photos.add(
                     DevicePhoto(
@@ -165,7 +185,8 @@ class GalleryMediaRepository(private val context: Context) {
                         bucketName = bucket,
                         width = width,
                         height = height,
-                        dateAddedSec = dateAdded
+                        dateAddedSec = dateAdded,
+                        dateTakenMillis = dateTakenMs
                     )
                 )
             }
