@@ -10,10 +10,12 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -91,6 +93,8 @@ import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.FlipHorizontal
 import com.adamglin.phosphoricons.fill.FlipVertical
 import com.adamglin.phosphoricons.fill.Images
+import com.adamglin.phosphoricons.regular.ArrowArcLeft
+import com.adamglin.phosphoricons.regular.ArrowArcRight
 import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
@@ -104,6 +108,7 @@ import com.adamglin.phosphoricons.regular.GearSix
 import com.adamglin.phosphoricons.regular.Images
 import com.adamglin.phosphoricons.regular.Moon
 import com.adamglin.phosphoricons.regular.Plus
+import com.adamglin.phosphoricons.regular.ShareNetwork
 import com.adamglin.phosphoricons.regular.SplitHorizontal
 import com.adamglin.phosphoricons.regular.Sun
 import com.adamglin.phosphoricons.regular.X
@@ -160,6 +165,8 @@ fun StudioScreen(
     onOpenPhotoInfo: (Uri) -> Unit,
     onClosePhotoInfo: () -> Unit,
     onApplyTransform: (Long, JpegTransformOp) -> Unit,
+    onUndoTransform: (Long) -> Unit,
+    onRedoTransform: (Long) -> Unit,
     onResetTransform: (Long) -> Unit,
     onToggleInvert: (Long) -> Unit,
     onTogglePhotoSelection: (Long) -> Unit,
@@ -168,6 +175,7 @@ fun StudioScreen(
     onUndoSelectedInverted: () -> Unit,
     onSaveSingle: (Long) -> Unit,
     onSaveSelected: () -> Unit,
+    onShareSavedUris: (List<Uri>) -> Unit,
     onRemovePhoto: (Long) -> Unit,
     onClearAll: () -> Unit,
     onInspectPhoto: (Long?) -> Unit,
@@ -221,6 +229,8 @@ fun StudioScreen(
                     RootStage.HOME -> {
                         EmptyStudioHome(
                             updateState = uiState.updateState,
+                            albumCount = uiState.albumPhotos.size,
+                            hasTrashedPhotos = uiState.trashedPhotos.isNotEmpty(),
                             onSelectThemeMode = onSelectThemeMode,
                             onPickPhotos = onPickPhotos,
                             onOpenAlbum = onOpenAlbum,
@@ -247,11 +257,20 @@ fun StudioScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onApplyTransform(photo.id, op)
                                 },
+                                onUndo = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onUndoTransform(photo.id)
+                                },
+                                onRedo = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onRedoTransform(photo.id)
+                                },
                                 onReset = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onResetTransform(photo.id)
                                 },
                                 onSave = { onSaveSingle(photo.id) },
+                                onShareSaved = { uri -> onShareSavedUris(listOf(uri)) },
                                 onDismissBanner = onDismissBanner
                             )
                         }
@@ -289,6 +308,7 @@ fun StudioScreen(
                                 onUndoSelectedInverted()
                             },
                             onSaveSelected = onSaveSelected,
+                            onShareSaved = onShareSavedUris,
                             onRemovePhoto = onRemovePhoto,
                             onInspectPhoto = onInspectPhoto,
                             onDismissBanner = onDismissBanner
@@ -316,11 +336,20 @@ fun StudioScreen(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onApplyTransform(inspected.id, op)
                         },
+                        onUndo = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUndoTransform(inspected.id)
+                        },
+                        onRedo = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onRedoTransform(inspected.id)
+                        },
                         onReset = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onResetTransform(inspected.id)
                         },
-                        onSave = { onSaveSingle(inspected.id) }
+                        onSave = { onSaveSingle(inspected.id) },
+                        onShareSaved = { uri -> onShareSavedUris(listOf(uri)) }
                     )
                 }
             }
@@ -410,6 +439,8 @@ fun StudioScreen(
 @Composable
 private fun EmptyStudioHome(
     updateState: UpdateUiState,
+    albumCount: Int,
+    hasTrashedPhotos: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onPickPhotos: () -> Unit,
     onOpenAlbum: () -> Unit,
@@ -573,6 +604,12 @@ private fun EmptyStudioHome(
                 HomeQuickTile(
                     icon = PhosphorIcons.Regular.Images,
                     label = "Albums",
+                    subtitle = if (albumCount > 0) {
+                        "$albumCount ${if (albumCount == 1) "Photo" else "Photos"}"
+                    } else {
+                        null
+                    },
+                    showBadgeDot = hasTrashedPhotos,
                     delayMillis = 90,
                     onClick = onOpenAlbum,
                     modifier = Modifier.weight(1f)
@@ -604,6 +641,8 @@ private fun HomeQuickTile(
     delayMillis: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    showBadgeDot: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -617,9 +656,7 @@ private fun HomeQuickTile(
     )
     val tileShape = RoundedCornerShape(22.dp)
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+    Box(
         modifier = modifier
             .height(92.dp)
             .staggeredPopEntrance(delayMillis = delayMillis, slideOffsetPx = 22f)
@@ -632,25 +669,52 @@ private fun HomeQuickTile(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = StudioColors.TextPrimary,
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(StudioColors.AccentBlue)
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
-                .size(22.dp)
-                .graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
-                }
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = StudioColors.TextPrimary
-        )
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = StudioColors.TextPrimary,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = StudioColors.TextPrimary
+            )
+            if (subtitle != null) {
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+        }
     }
 }
 
@@ -777,8 +841,11 @@ private fun SinglePhotoStudio(
     onOpenSettings: () -> Unit,
     onOpenPhotoInfo: () -> Unit,
     onApplyTransform: (JpegTransformOp) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
+    onShareSaved: (Uri) -> Unit,
     onDismissBanner: () -> Unit,
 ) {
     BackHandler(enabled = !photo.isSaving, onBack = onBack)
@@ -811,12 +878,46 @@ private fun SinglePhotoStudio(
                 onClick = onBack
             )
 
-            StudioOverflowMenu(
-                enabled = !photo.isSaving,
-                onPickMore = onPickMore,
-                onOpenAlbum = onOpenAlbum,
-                onOpenSettings = onOpenSettings
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                AnimatedVisibility(
+                    visible = photo.canUndo || photo.canRedo,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.90f),
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.90f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        InteractiveIconButton(
+                            icon = PhosphorIcons.Regular.ArrowArcLeft,
+                            contentDescription = "Undo",
+                            enabled = photo.canUndo && !photo.isSaving,
+                            iconSize = 20.dp,
+                            buttonSize = 38.dp,
+                            onClick = onUndo
+                        )
+                        InteractiveIconButton(
+                            icon = PhosphorIcons.Regular.ArrowArcRight,
+                            contentDescription = "Redo",
+                            enabled = photo.canRedo && !photo.isSaving,
+                            iconSize = 20.dp,
+                            buttonSize = 38.dp,
+                            onClick = onRedo
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                }
+
+                StudioOverflowMenu(
+                    enabled = !photo.isSaving,
+                    onPickMore = onPickMore,
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenSettings = onOpenSettings
+                )
+            }
         }
 
         // Photo slightly elevated to leave generous breathing room for slider & 2-col tools below
@@ -931,7 +1032,7 @@ private fun SinglePhotoStudio(
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ResetPillButton(
@@ -947,6 +1048,19 @@ private fun SinglePhotoStudio(
                             onClick = onSave,
                             modifier = Modifier.weight(1f)
                         )
+                        val savedUri = photo.savedResult?.savedUri
+                        AnimatedVisibility(
+                            visible = savedUri != null && !photo.isSaving,
+                            enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
+                                expandHorizontally(tween(240, easing = StudioMotion.ScreenEase)) +
+                                scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = StudioMotion.ScreenEase)),
+                            exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180))
+                        ) {
+                            QuickShareCircleButton(
+                                enabled = savedUri != null && !photo.isSaving,
+                                onClick = { savedUri?.let(onShareSaved) }
+                            )
+                        }
                     }
                 }
             }
@@ -1122,6 +1236,52 @@ private fun ResetPillButton(
         Text(
             text = "Reset",
             style = MaterialTheme.typography.labelLarge
+        )
+    }
+}
+
+@Composable
+private fun QuickShareCircleButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "quick_share_icon_scale"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(54.dp)
+            .springPressScale(interactionSource, enabled = enabled, pressedScale = 0.92f)
+            .clip(CircleShape)
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            )
+    ) {
+        Icon(
+            imageVector = PhosphorIcons.Regular.ShareNetwork,
+            contentDescription = "Share Saved Photo",
+            tint = StudioColors.AccentBlueSoft,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
     }
 }
@@ -1408,6 +1568,8 @@ private fun FittedPhotoStage(
                 uri = photo.uri,
                 transformOp = photo.transform,
                 peekOriginal = isPeekingOriginal,
+                allowPeekOriginal = photo.isInverted && !splitCompareEnabled,
+                onPeekOriginalChanged = { isPeekingOriginal = it },
                 splitCompareEnabled = splitCompareEnabled,
                 splitFraction = splitFraction,
                 onSplitFractionChange = onSplitFractionChange,
@@ -1423,21 +1585,6 @@ private fun FittedPhotoStage(
                 modifier = Modifier
                     .width(photoW)
                     .height(photoH)
-                    .pointerInput(photo.uri, photo.transform, splitCompareEnabled) {
-                        if (photo.isInverted && !splitCompareEnabled) {
-                            detectTapGestures(
-                                onPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    isPeekingOriginal = true
-                                    try {
-                                        tryAwaitRelease()
-                                    } finally {
-                                        isPeekingOriginal = false
-                                    }
-                                }
-                            )
-                        }
-                    }
             ) {
                 photo.dateTakenLabel?.let { dateTaken ->
                     Box(
@@ -1493,6 +1640,7 @@ private fun BatchPhotoStudio(
     onInvertAll: () -> Unit,
     onUndoSelected: () -> Unit,
     onSaveSelected: () -> Unit,
+    onShareSaved: (List<Uri>) -> Unit,
     onRemovePhoto: (Long) -> Unit,
     onInspectPhoto: (Long?) -> Unit,
     onDismissBanner: () -> Unit,
@@ -1606,6 +1754,7 @@ private fun BatchPhotoStudio(
 
         val selectedInverted = uiState.photos.filter { it.isInverted && it.isSelected }
         val allSelectedSaved = selectedInverted.isNotEmpty() && selectedInverted.all { it.savedResult != null }
+        val savedBatchUris = selectedInverted.mapNotNull { it.savedResult?.savedUri }
 
         Column(
             modifier = Modifier
@@ -1677,22 +1826,40 @@ private fun BatchPhotoStudio(
                     )
                 }
 
-                AnimatedSaveButton(
-                    label = if (uiState.selectedInvertedCount > 0) {
-                        "Save (${uiState.selectedInvertedCount})"
-                    } else {
-                        "Save"
-                    },
-                    enabled = uiState.selectedInvertedCount > 0 && !uiState.isSavingAny,
-                    isSaving = uiState.isSavingAny,
-                    isSaved = allSelectedSaved,
-                    onClick = onSaveSelected,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AnimatedSaveButton(
+                        label = if (uiState.selectedInvertedCount > 0) {
+                            "Save (${uiState.selectedInvertedCount})"
+                        } else {
+                            "Save"
+                        },
+                        enabled = uiState.selectedInvertedCount > 0 && !uiState.isSavingAny,
+                        isSaving = uiState.isSavingAny,
+                        isSaved = allSelectedSaved,
+                        onClick = onSaveSelected,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AnimatedVisibility(
+                        visible = allSelectedSaved && savedBatchUris.isNotEmpty() && !uiState.isSavingAny,
+                        enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
+                            expandHorizontally(tween(240, easing = StudioMotion.ScreenEase)) +
+                            scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = StudioMotion.ScreenEase)),
+                        exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180))
+                    ) {
+                        QuickShareCircleButton(
+                            enabled = savedBatchUris.isNotEmpty() && !uiState.isSavingAny,
+                            onClick = { onShareSaved(savedBatchUris) }
+                        )
+                    }
+                }
             } else {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!uiState.allInverted) {
@@ -1734,6 +1901,18 @@ private fun BatchPhotoStudio(
                             onClick = onSaveSelected,
                             modifier = Modifier.weight(1f)
                         )
+                        AnimatedVisibility(
+                            visible = allSelectedSaved && savedBatchUris.isNotEmpty() && !uiState.isSavingAny,
+                            enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
+                                expandHorizontally(tween(240, easing = StudioMotion.ScreenEase)) +
+                                scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = StudioMotion.ScreenEase)),
+                            exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180))
+                        ) {
+                            QuickShareCircleButton(
+                                enabled = savedBatchUris.isNotEmpty() && !uiState.isSavingAny,
+                                onClick = { onShareSaved(savedBatchUris) }
+                            )
+                        }
                     }
                 }
             }
@@ -1992,8 +2171,11 @@ private fun InspectPhotoOverlay(
     onDismiss: () -> Unit,
     onOpenPhotoInfo: () -> Unit,
     onApplyTransform: (JpegTransformOp) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
+    onShareSaved: (Uri) -> Unit,
 ) {
     BackHandler(onBack = onDismiss)
     var splitCompareEnabled by remember(photo.uri) { mutableStateOf(false) }
@@ -2018,7 +2200,8 @@ private fun InspectPhotoOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 InteractiveIconButton(
                     icon = PhosphorIcons.Regular.ArrowLeft,
@@ -2026,6 +2209,34 @@ private fun InspectPhotoOverlay(
                     nudgeXOnPressPx = -6f,
                     onClick = onDismiss
                 )
+
+                AnimatedVisibility(
+                    visible = photo.canUndo || photo.canRedo,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.90f),
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.90f)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        InteractiveIconButton(
+                            icon = PhosphorIcons.Regular.ArrowArcLeft,
+                            contentDescription = "Undo",
+                            enabled = photo.canUndo && !photo.isSaving,
+                            iconSize = 20.dp,
+                            buttonSize = 38.dp,
+                            onClick = onUndo
+                        )
+                        InteractiveIconButton(
+                            icon = PhosphorIcons.Regular.ArrowArcRight,
+                            contentDescription = "Redo",
+                            enabled = photo.canRedo && !photo.isSaving,
+                            iconSize = 20.dp,
+                            buttonSize = 38.dp,
+                            onClick = onRedo
+                        )
+                    }
+                }
             }
 
             FittedPhotoStage(
@@ -2108,7 +2319,7 @@ private fun InspectPhotoOverlay(
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ResetPillButton(
@@ -2124,6 +2335,19 @@ private fun InspectPhotoOverlay(
                                 onClick = onSave,
                                 modifier = Modifier.weight(1f)
                             )
+                            val savedUri = photo.savedResult?.savedUri
+                            AnimatedVisibility(
+                                visible = savedUri != null && !photo.isSaving,
+                                enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
+                                    expandHorizontally(tween(240, easing = StudioMotion.ScreenEase)) +
+                                    scaleIn(initialScale = 0.86f, animationSpec = tween(220, easing = StudioMotion.ScreenEase)),
+                                exit = fadeOut(tween(150)) + shrinkHorizontally(tween(180))
+                            ) {
+                                QuickShareCircleButton(
+                                    enabled = savedUri != null && !photo.isSaving,
+                                    onClick = { savedUri?.let(onShareSaved) }
+                                )
+                            }
                         }
                     }
                 }

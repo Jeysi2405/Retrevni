@@ -10,8 +10,9 @@ sealed interface PhotoGridEntry {
 
     data class Header(
         val label: String,
+        val occurrence: Int = 0,
     ) : PhotoGridEntry {
-        override val gridKey: String = "header_$label"
+        override val gridKey: String = "header_${label}_$occurrence"
     }
 
     data class Item(
@@ -60,17 +61,35 @@ object PhotoDateGrouping {
     ): List<PhotoGridEntry> {
         if (photos.isEmpty()) return emptyList()
         val entries = ArrayList<PhotoGridEntry>(photos.size + 12)
+        val seenCounts = HashMap<String, Int>()
         var lastLabel: String? = null
 
         photos.forEachIndexed { index, photo ->
             val ts = if (photo.dateTakenMillis > 0L) photo.dateTakenMillis else photo.dateAddedSec * 1000L
             val label = sectionLabel(ts, nowMillis, locale)
             if (label != lastLabel) {
-                entries.add(PhotoGridEntry.Header(label))
+                val count = seenCounts[label] ?: 0
+                seenCounts[label] = count + 1
+                entries.add(PhotoGridEntry.Header(label, count))
                 lastLabel = label
             }
             entries.add(PhotoGridEntry.Item(photo = photo, photoIndex = index, sectionLabel = label))
         }
         return entries
+    }
+
+    fun flatPhotos(
+        photos: List<DevicePhoto>,
+        nowMillis: Long = System.currentTimeMillis(),
+        locale: Locale = Locale.US,
+    ): List<PhotoGridEntry.Item> {
+        return photos.mapIndexed { index, photo ->
+            val ts = if (photo.dateTakenMillis > 0L) photo.dateTakenMillis else photo.dateAddedSec * 1000L
+            PhotoGridEntry.Item(
+                photo = photo,
+                photoIndex = index,
+                sectionLabel = sectionLabel(ts, nowMillis, locale)
+            )
+        }
     }
 }

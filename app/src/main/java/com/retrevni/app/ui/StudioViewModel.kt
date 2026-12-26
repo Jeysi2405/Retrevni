@@ -13,6 +13,7 @@ import com.retrevni.app.engine.LosslessFlipEngine
 import com.retrevni.app.engine.OrientationMath
 import com.retrevni.app.engine.PhotoExifDetails
 import com.retrevni.app.engine.SaveOptions
+import com.retrevni.app.engine.TransformHistoryState
 import com.retrevni.app.storage.AlbumFavoritesHelper
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.FilenameFormat
@@ -54,12 +55,19 @@ data class PhotoItem(
     val dateTakenMillis: Long = 0L,
     val format: DetectedImageFormat? = null,
     val transform: JpegTransformOp = JpegTransformOp.NONE,
+    val undoStack: List<JpegTransformOp> = emptyList(),
+    val redoStack: List<JpegTransformOp> = emptyList(),
     val isSelected: Boolean = true,
     val isSaving: Boolean = false,
     val savedResult: FlipSaveResult? = null,
     val errorMessage: String? = null,
 ) {
     val isInverted: Boolean get() = transform != JpegTransformOp.NONE
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    val historyState: TransformHistoryState
+        get() = TransformHistoryState(current = transform, undoStack = undoStack, redoStack = redoStack)
 
     val effectiveWidth: Int get() = if (transform.swapsDimensions) height else width
     val effectiveHeight: Int get() = if (transform.swapsDimensions) width else height
@@ -134,8 +142,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
+            val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
+            val loadedAlbum = runCatching { galleryRepo.loadRetrevniAlbumPhotos(treeUri) }.getOrDefault(emptyList())
             val trashed = runCatching { recycleBinRepo.loadAndPurgeExpired() }.getOrDefault(emptyList())
-            _uiState.update { it.copy(trashedPhotos = trashed) }
+            _uiState.update { it.copy(albumPhotos = loadedAlbum, trashedPhotos = trashed) }
         }
     }
 
@@ -203,6 +213,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             uri = uri,
             displayName = "camera_${System.currentTimeMillis()}.jpg",
             transform = JpegTransformOp.HFLIP,
+            undoStack = listOf(JpegTransformOp.NONE),
             isSelected = true
         )
         _uiState.update { state ->
@@ -229,9 +240,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
         }
-        if (_uiState.value.isAlbumOpen) {
-            refreshAlbumPhotos()
-        }
+        refreshAlbumPhotos(silent = !_uiState.value.isAlbumOpen)
     }
 
     fun resetOutputFolderToDefault() {
@@ -244,9 +253,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 )
             )
         }
-        if (_uiState.value.isAlbumOpen) {
-            refreshAlbumPhotos()
-        }
+        refreshAlbumPhotos(silent = !_uiState.value.isAlbumOpen)
     }
 
     fun addPhotos(uris: List<Uri>) {
@@ -351,7 +358,8 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Composes a lossless D4 transform (HFLIP, VFLIP, ROT90) onto the current photo transform.
+     * Composes a lossless D4 transform (HFLIP, VFLIP, ROT90) onto the current photo transform
+     * and pushes the previous state onto the undo history stack.
      */
     fun applyTransform(photoId: Long, op: JpegTransformOp) {
         _uiState.update { state ->
@@ -359,8 +367,59 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                 photos = state.photos.map { item ->
                     if (item.id == photoId) {
                         val nextOp = OrientationMath.compose(item.transform, op)
+                        val nextHistory = item.historyState.push(nextOp)
                         item.copy(
-                            transform = nextOp,
+                            transform = nextHistory.current,
+                            undoStack = nextHistory.undoStack,
+                            redoStack = nextHistory.redoStack,
+                            isSelected = true,
+                            savedResult = null,
+                            errorMessage = null
+                        )
+                    } else {
+                        item
+                    }
+                },
+                bannerMessage = null,
+                isBannerError = false
+            )
+        }
+    }
+
+    fun undoTransform(photoId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                photos = state.photos.map { item ->
+                    if (item.id == photoId && item.canUndo) {
+                        val nextHistory = item.historyState.undo()
+                        item.copy(
+                            transform = nextHistory.current,
+                            undoStack = nextHistory.undoStack,
+                            redoStack = nextHistory.redoStack,
+                            isSelected = true,
+                            savedResult = null,
+                            errorMessage = null
+                        )
+                    } else {
+                        item
+                    }
+                },
+                bannerMessage = null,
+                isBannerError = false
+            )
+        }
+    }
+
+    fun redoTransform(photoId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                photos = state.photos.map { item ->
+                    if (item.id == photoId && item.canRedo) {
+                        val nextHistory = item.historyState.redo()
+                        item.copy(
+                            transform = nextHistory.current,
+                            undoStack = nextHistory.undoStack,
+                            redoStack = nextHistory.redoStack,
                             isSelected = true,
                             savedResult = null,
                             errorMessage = null
@@ -380,8 +439,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             state.copy(
                 photos = state.photos.map { item ->
                     if (item.id == photoId) {
+                        val nextHistory = item.historyState.push(JpegTransformOp.NONE)
                         item.copy(
-                            transform = JpegTransformOp.NONE,
+                            transform = nextHistory.current,
+                            undoStack = nextHistory.undoStack,
+                            redoStack = nextHistory.redoStack,
                             isSelected = true,
                             savedResult = null,
                             errorMessage = null
@@ -447,8 +509,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     currentState.copy(
                         photos = currentState.photos.map { existing ->
                             if (existing.id == item.id) {
+                                val nextHistory = existing.historyState.push(OrientationMath.compose(existing.transform, op))
                                 existing.copy(
-                                    transform = OrientationMath.compose(existing.transform, op),
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -466,8 +531,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     currentState.copy(
                         photos = currentState.photos.map { existing ->
                             if (existing.id in restIds && existing.id in targetIds) {
+                                val nextHistory = existing.historyState.push(OrientationMath.compose(existing.transform, op))
                                 existing.copy(
-                                    transform = OrientationMath.compose(existing.transform, op),
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -502,8 +570,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     state.copy(
                         photos = state.photos.map { current ->
                             if (current.id == item.id) {
+                                val nextHistory = current.historyState.push(JpegTransformOp.HFLIP)
                                 current.copy(
-                                    transform = JpegTransformOp.HFLIP,
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -521,8 +592,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     state.copy(
                         photos = state.photos.map { current ->
                             if (current.id in restIds) {
+                                val nextHistory = current.historyState.push(JpegTransformOp.HFLIP)
                                 current.copy(
-                                    transform = JpegTransformOp.HFLIP,
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -554,8 +628,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     state.copy(
                         photos = state.photos.map { current ->
                             if (current.id == item.id) {
+                                val nextHistory = current.historyState.push(JpegTransformOp.NONE)
                                 current.copy(
-                                    transform = JpegTransformOp.NONE,
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -573,8 +650,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     state.copy(
                         photos = state.photos.map { current ->
                             if (current.id in restIds) {
+                                val nextHistory = current.historyState.push(JpegTransformOp.NONE)
                                 current.copy(
-                                    transform = JpegTransformOp.NONE,
+                                    transform = nextHistory.current,
+                                    undoStack = nextHistory.undoStack,
+                                    redoStack = nextHistory.redoStack,
                                     isSelected = true,
                                     savedResult = null,
                                     errorMessage = null
@@ -628,9 +708,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isAlbumOpen = false, albumBanner = null) }
     }
 
-    fun refreshAlbumPhotos() {
+    fun refreshAlbumPhotos(silent: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingAlbum = true) }
+            if (!silent) {
+                _uiState.update { it.copy(isLoadingAlbum = true) }
+            }
             val treeUri = _uiState.value.preferences.outputTreeUri?.let(Uri::parse)
             val loadedAlbum = runCatching { galleryRepo.loadRetrevniAlbumPhotos(treeUri) }.getOrDefault(emptyList())
             val loadedBin = runCatching { recycleBinRepo.loadAndPurgeExpired() }.getOrDefault(emptyList())
@@ -929,6 +1011,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     if (prefs.autoDeleteOriginal) {
                         autoDeleteOriginals(listOf(target.uri), onNeedSystemTrashConsent)
                     }
+                    refreshAlbumPhotos(silent = true)
                 },
                 onFailure = { error ->
                     val msg = error.message ?: "Save failed"
@@ -1015,6 +1098,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
             if (prefs.autoDeleteOriginal && savedOriginalUris.isNotEmpty()) {
                 autoDeleteOriginals(savedOriginalUris.toList(), onNeedSystemTrashConsent)
+            }
+            if (okCount > 0) {
+                refreshAlbumPhotos(silent = true)
             }
         }
     }

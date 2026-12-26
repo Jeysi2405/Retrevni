@@ -18,6 +18,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +44,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,8 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -79,6 +85,69 @@ import kotlinx.coroutines.delay
 object StudioMotion {
     val ScreenEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     val ExitEase = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+}
+
+/**
+ * Reliable 2-finger pinch-to-change grid column count on [PointerEventPass.Initial] so child
+ * LazyVerticalGrid scroll, drag-to-select, and tile clicks never steal or break pinch gestures.
+ * Spreading fingers apart (zoom in) increases columns up to [maxColumns];
+ * pinching fingers together (zoom out) decreases columns down to [minColumns].
+ */
+fun Modifier.pinchGridColumns(
+    columnCount: Int,
+    minColumns: Int = 2,
+    maxColumns: Int = 5,
+    enabled: Boolean = true,
+    onLiveScaleChange: (Float) -> Unit,
+    onColumnCountChange: (Int) -> Unit,
+): Modifier = composed {
+    val latestColumnCount by rememberUpdatedState(columnCount)
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnLiveScale by rememberUpdatedState(onLiveScaleChange)
+    val latestOnColumnChange by rememberUpdatedState(onColumnCountChange)
+
+    this.pointerInput(minColumns, maxColumns) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var pinchAccum = 1f
+            var multiTouchActive = false
+
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!latestEnabled) continue
+                val pressedCount = event.changes.count { it.pressed }
+                if (pressedCount >= 2) {
+                    multiTouchActive = true
+                    val zoomDelta = event.calculateZoom()
+                    if (zoomDelta.isFinite() && zoomDelta > 0f && zoomDelta != 1f) {
+                        pinchAccum *= zoomDelta
+                        latestOnLiveScale((1f + (pinchAccum - 1f) * 0.25f).coerceIn(0.95f, 1.05f))
+                        if (pinchAccum >= 1.15f) {
+                            if (latestColumnCount < maxColumns) {
+                                latestOnColumnChange(latestColumnCount + 1)
+                            }
+                            pinchAccum = 1f
+                            latestOnLiveScale(1f)
+                        } else if (pinchAccum <= 0.86f) {
+                            if (latestColumnCount > minColumns) {
+                                latestOnColumnChange(latestColumnCount - 1)
+                            }
+                            pinchAccum = 1f
+                            latestOnLiveScale(1f)
+                        }
+                    }
+                    event.changes.forEach { it.consume() }
+                } else if (multiTouchActive) {
+                    event.changes.forEach { it.consume() }
+                    latestOnLiveScale(1f)
+                }
+            } while (event.changes.any { it.pressed })
+
+            if (multiTouchActive) {
+                latestOnLiveScale(1f)
+            }
+        }
+    }
 }
 
 /**

@@ -25,6 +25,17 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "4.2.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.CHANGED, "Fixed pinch-to-zoom across photo previews, editor, and photo grids for instant, smooth zooming"),
+                ChangeEntry(ChangeKind.ADDED, "Pinch-to-zoom column count (2 to 5 columns) in Albums and Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Undo and Redo history stack in the editor to step backward and forward through flips and rotations"),
+                ChangeEntry(ChangeKind.ADDED, "Search bar and Sort menu (Newest, Oldest, Largest) in Albums"),
+                ChangeEntry(ChangeKind.ADDED, "Live photo count on the Home screen Albums tile with a Recycle Bin indicator dot"),
+                ChangeEntry(ChangeKind.ADDED, "Quick Share button right beside Saved after saving single or batch photos"),
+            )
+        ),
+        VersionChangelog(
             version = "3.9.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.REMOVED, "Background fills behind icons across Home, Settings, Photo Info, Albums, Batch tiles, and Empty states"),

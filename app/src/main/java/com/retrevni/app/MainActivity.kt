@@ -300,6 +300,8 @@ class MainActivity : ComponentActivity() {
                         studioViewModel.closePhotoInfo()
                     },
                     onApplyTransform = { id, op -> studioViewModel.applyTransform(id, op) },
+                    onUndoTransform = { id -> studioViewModel.undoTransform(id) },
+                    onRedoTransform = { id -> studioViewModel.redoTransform(id) },
                     onResetTransform = { id -> studioViewModel.resetTransform(id) },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onTogglePhotoSelection = { id -> studioViewModel.togglePhotoSelection(id) },
@@ -320,6 +322,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onShareSavedUris = { uris -> shareUris(uris) },
                     onRemovePhoto = { id -> studioViewModel.removePhoto(id) },
                     onClearAll = { studioViewModel.clearAll() },
                     onInspectPhoto = { id -> studioViewModel.openInspect(id) },
@@ -378,18 +381,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sharePhotos(photos: List<DevicePhoto>) {
-        if (photos.isEmpty()) return
-        val shareIntent = if (photos.size == 1) {
+        shareUris(photos.map { it.uri })
+    }
+
+    private fun shareUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val shareIntent = if (uris.size == 1) {
             Intent(Intent.ACTION_SEND).apply {
                 type = "image/*"
-                putExtra(Intent.EXTRA_STREAM, photos.first().uri)
+                putExtra(Intent.EXTRA_STREAM, uris.first())
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         } else {
-            val uris = ArrayList<Uri>(photos.map { it.uri })
+            val uriList = ArrayList<Uri>(uris)
             Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                 type = "image/*"
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                putParcelableArrayListExtra(Intent.EXTRA_STREAM, uriList)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
         }

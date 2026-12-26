@@ -15,9 +15,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,7 +63,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -364,49 +360,17 @@ fun InAppPhotoPickerDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                var pinchAccum = 1f
-                                var multiTouchActive = false
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pressedCount = event.changes.count { it.pressed }
-                                    if (pressedCount >= 2) {
-                                        multiTouchActive = true
-                                        val zoomDelta = event.calculateZoom()
-                                        if (zoomDelta.isFinite() && zoomDelta > 0f) {
-                                            pinchAccum *= zoomDelta
-                                            livePinchFeedback = (1f + (pinchAccum - 1f) * 0.25f).coerceIn(0.95f, 1.05f)
-                                            // Zoom in -> increase columns smoothly up to 5
-                                            if (pinchAccum >= 1.18f) {
-                                                if (columnCount < 5) {
-                                                    columnCount += 1
-                                                    columnChangeToken += 1
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                }
-                                                pinchAccum = 1f
-                                                livePinchFeedback = 1f
-                                            }
-                                            // Zoom out -> decrease columns smoothly down to 2
-                                            else if (pinchAccum <= 0.84f) {
-                                                if (columnCount > 2) {
-                                                    columnCount -= 1
-                                                    columnChangeToken += 1
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                }
-                                                pinchAccum = 1f
-                                                livePinchFeedback = 1f
-                                            }
-                                        }
-                                        event.changes.forEach { it.consume() }
-                                    } else if (multiTouchActive) {
-                                        livePinchFeedback = 1f
-                                    }
-                                } while (event.changes.any { it.pressed })
-                                livePinchFeedback = 1f
+                        .pinchGridColumns(
+                            columnCount = columnCount,
+                            minColumns = 2,
+                            maxColumns = 5,
+                            onLiveScaleChange = { livePinchFeedback = it },
+                            onColumnCountChange = { next ->
+                                columnCount = next
+                                columnChangeToken += 1
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                        }
+                        )
                 ) {
                     when {
                         isLoading && devicePhotos.isEmpty() -> {

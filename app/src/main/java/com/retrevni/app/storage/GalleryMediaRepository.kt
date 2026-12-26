@@ -17,6 +17,7 @@ data class DevicePhoto(
     val height: Int,
     val dateAddedSec: Long,
     val dateTakenMillis: Long = dateAddedSec * 1000L,
+    val fileSizeBytes: Long = 0L,
 ) {
     val dateTakenLabel: String?
         get() = PhotoDateFormatter.format(dateTakenMillis)
@@ -91,6 +92,7 @@ class GalleryMediaRepository(private val context: Context) {
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
                 DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                DocumentsContract.Document.COLUMN_SIZE,
             )
 
             runCatching {
@@ -99,6 +101,7 @@ class GalleryMediaRepository(private val context: Context) {
                     val nameCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     val mimeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                     val modCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
                     while (cursor.moveToNext()) {
                         val mime = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
@@ -109,6 +112,7 @@ class GalleryMediaRepository(private val context: Context) {
                         val name = if (nameCol >= 0) cursor.getString(nameCol) ?: "photo.jpg" else "photo.jpg"
                         val modifiedMs = if (modCol >= 0) cursor.getLong(modCol) else 0L
                         val modifiedSec = modifiedMs / 1000L
+                        val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
 
                         photos.add(
                             DevicePhoto(
@@ -119,7 +123,8 @@ class GalleryMediaRepository(private val context: Context) {
                                 width = 0,
                                 height = 0,
                                 dateAddedSec = modifiedSec,
-                                dateTakenMillis = modifiedMs
+                                dateTakenMillis = modifiedMs,
+                                fileSizeBytes = sizeBytes
                             )
                         )
                     }
@@ -141,6 +146,7 @@ class GalleryMediaRepository(private val context: Context) {
             MediaStore.Images.Media.HEIGHT,
             MediaStore.Images.Media.DATE_ADDED,
             MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.SIZE,
         )
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC, ${MediaStore.Images.Media._ID} DESC"
 
@@ -158,6 +164,7 @@ class GalleryMediaRepository(private val context: Context) {
             val heightCol = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
             val dateCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
             val takenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
+            val sizeCol = cursor.getColumnIndex(MediaStore.Images.Media.SIZE)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
@@ -176,6 +183,7 @@ class GalleryMediaRepository(private val context: Context) {
                 val dateAdded = if (dateCol >= 0) cursor.getLong(dateCol) else 0L
                 val rawTaken = if (takenCol >= 0) cursor.getLong(takenCol) else 0L
                 val dateTakenMs = if (rawTaken > 0L) rawTaken else dateAdded * 1000L
+                val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
 
                 photos.add(
                     DevicePhoto(
@@ -186,7 +194,8 @@ class GalleryMediaRepository(private val context: Context) {
                         width = width,
                         height = height,
                         dateAddedSec = dateAdded,
-                        dateTakenMillis = dateTakenMs
+                        dateTakenMillis = dateTakenMs,
+                        fileSizeBytes = sizeBytes
                     )
                 )
             }

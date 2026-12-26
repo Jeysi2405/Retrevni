@@ -16,10 +16,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -34,10 +36,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +71,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -75,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,15 +93,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -111,12 +122,17 @@ import com.adamglin.phosphoricons.fill.Star
 import com.adamglin.phosphoricons.fill.Trash
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
+import com.adamglin.phosphoricons.regular.ArrowsDownUp
+import com.adamglin.phosphoricons.regular.Check
 import com.adamglin.phosphoricons.regular.Checks
 import com.adamglin.phosphoricons.regular.Images
+import com.adamglin.phosphoricons.regular.MagnifyingGlass
 import com.adamglin.phosphoricons.regular.Star
 import com.adamglin.phosphoricons.regular.Trash
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.AlbumFavoritesHelper
+import com.retrevni.app.storage.AlbumQueryHelper
+import com.retrevni.app.storage.AlbumSortMode
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.PhotoDateGrouping
 import com.retrevni.app.storage.PhotoGridEntry
@@ -180,8 +196,37 @@ fun RetrevniAlbumOverlay(
 
     var showingBin by remember { mutableStateOf(false) }
     var favoritesOnly by remember { mutableStateOf(false) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(AlbumSortMode.NEWEST) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
     var previewStartIndex by remember { mutableStateOf<Int?>(null) }
     var pendingConfirm by remember { mutableStateOf<AlbumConfirmAction?>(null) }
+
+    var albumColumnCount by remember { mutableIntStateOf(3) }
+    var albumColumnToken by remember { mutableIntStateOf(0) }
+    var showAlbumColumnBadge by remember { mutableStateOf(false) }
+    var albumPinchFeedback by remember { mutableFloatStateOf(1f) }
+
+    var binColumnCount by remember { mutableIntStateOf(3) }
+    var binColumnToken by remember { mutableIntStateOf(0) }
+    var showBinColumnBadge by remember { mutableStateOf(false) }
+    var binPinchFeedback by remember { mutableFloatStateOf(1f) }
+
+    LaunchedEffect(albumColumnToken) {
+        if (albumColumnToken > 0) {
+            showAlbumColumnBadge = true
+            delay(950L)
+            showAlbumColumnBadge = false
+        }
+    }
+    LaunchedEffect(binColumnToken) {
+        if (binColumnToken > 0) {
+            showBinColumnBadge = true
+            delay(950L)
+            showBinColumnBadge = false
+        }
+    }
 
     val selectedAlbumIds = remember { mutableStateListOf<Long>() }
     val selectedBinIds = remember { mutableStateListOf<String>() }
@@ -190,12 +235,18 @@ fun RetrevniAlbumOverlay(
     val albumGridState = rememberLazyGridState()
     val binGridState = rememberLazyGridState()
 
-    val displayedAlbumPhotos = remember(albumPhotos, favoritePhotoKeys, favoritesOnly) {
-        if (!favoritesOnly) {
-            albumPhotos
-        } else {
-            albumPhotos.filter { AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, it.displayName) }
-        }
+    val displayedAlbumPhotos = remember(albumPhotos, favoritePhotoKeys, favoritesOnly, searchQuery, sortMode) {
+        AlbumQueryHelper.filterAndSort(
+            photos = albumPhotos,
+            query = searchQuery,
+            sortMode = sortMode,
+            favoritesOnly = favoritesOnly,
+            favoriteKeys = favoritePhotoKeys
+        )
+    }
+
+    LaunchedEffect(sortMode, favoritesOnly) {
+        albumGridState.scrollToItem(0)
     }
 
     val isAlbumSelectionMode = selectedAlbumIds.isNotEmpty()
@@ -227,6 +278,10 @@ fun RetrevniAlbumOverlay(
             showingBin && isBinSelectionMode -> selectedBinIds.clear()
             showingBin -> showingBin = false
             isAlbumSelectionMode -> selectedAlbumIds.clear()
+            searchExpanded -> {
+                searchExpanded = false
+                searchQuery = ""
+            }
             else -> onDismiss()
         }
     }
@@ -345,79 +400,228 @@ fun RetrevniAlbumOverlay(
                                         modifier = Modifier.weight(1f)
                                     )
 
-                                    // Interactive Recycle Bin pill with pulsing blue dot when non-empty
-                                    val binInteraction = remember { MutableInteractionSource() }
-                                    val infiniteTransition = rememberInfiniteTransition(label = "bin_dot_pulse")
-                                    val dotScale by infiniteTransition.animateFloat(
-                                        initialValue = 0.85f,
-                                        targetValue = 1.25f,
-                                        animationSpec = infiniteRepeatable(
-                                            animation = tween(1100),
-                                            repeatMode = RepeatMode.Reverse
-                                        ),
-                                        label = "bin_dot_scale"
-                                    )
-
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .springPressScale(binInteraction, pressedScale = 0.90f)
-                                            .clip(CircleShape)
-                                            .background(StudioColors.Surface)
-                                            .border(1.dp, StudioColors.Border, CircleShape)
-                                            .clickable(
-                                                interactionSource = binInteraction,
-                                                indication = null,
-                                                onClick = { showingBin = true }
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.TopEnd) {
-                                            Icon(
-                                                imageVector = if (trashedPhotos.isNotEmpty()) PhosphorIcons.Fill.Trash else PhosphorIcons.Regular.Trash,
-                                                contentDescription = "Recycle Bin",
-                                                tint = if (trashedPhotos.isNotEmpty()) StudioColors.TextPrimary else StudioColors.TextSecondary,
-                                                modifier = Modifier.size(16.dp)
+                                        InteractiveIconButton(
+                                            icon = PhosphorIcons.Regular.MagnifyingGlass,
+                                            contentDescription = "Search",
+                                            tint = if (searchExpanded || searchQuery.isNotBlank()) {
+                                                StudioColors.AccentBlueSoft
+                                            } else {
+                                                StudioColors.TextSecondary
+                                            },
+                                            iconSize = 20.dp,
+                                            buttonSize = 38.dp,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (searchExpanded) {
+                                                    searchExpanded = false
+                                                    searchQuery = ""
+                                                } else {
+                                                    searchExpanded = true
+                                                }
+                                            }
+                                        )
+
+                                        Box {
+                                            InteractiveIconButton(
+                                                icon = PhosphorIcons.Regular.ArrowsDownUp,
+                                                contentDescription = "Sort",
+                                                tint = if (sortMode != AlbumSortMode.NEWEST || sortMenuExpanded) {
+                                                    StudioColors.AccentBlueSoft
+                                                } else {
+                                                    StudioColors.TextSecondary
+                                                },
+                                                iconSize = 20.dp,
+                                                buttonSize = 38.dp,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    sortMenuExpanded = true
+                                                }
                                             )
-                                            if (trashedPhotos.isNotEmpty()) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .graphicsLayer {
-                                                            scaleX = dotScale
-                                                            scaleY = dotScale
+
+                                            DropdownMenu(
+                                                expanded = sortMenuExpanded,
+                                                onDismissRequest = { sortMenuExpanded = false },
+                                                offset = DpOffset(x = 0.dp, y = 8.dp),
+                                                containerColor = StudioColors.SurfaceElevated,
+                                                shape = RoundedCornerShape(16.dp),
+                                                border = BorderStroke(1.dp, StudioColors.Border)
+                                            ) {
+                                                AlbumSortMode.entries.forEach { mode ->
+                                                    val isCurrent = mode == sortMode
+                                                    DropdownMenuItem(
+                                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                                        text = {
+                                                            Text(
+                                                                text = mode.label,
+                                                                style = MaterialTheme.typography.bodyMedium,
+                                                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                                                color = if (isCurrent) StudioColors.AccentBlueSoft else StudioColors.TextPrimary
+                                                            )
+                                                        },
+                                                        trailingIcon = if (isCurrent) {
+                                                            {
+                                                                Icon(
+                                                                    imageVector = PhosphorIcons.Regular.Check,
+                                                                    contentDescription = null,
+                                                                    tint = StudioColors.AccentBlueSoft,
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                            }
+                                                        } else {
+                                                            null
+                                                        },
+                                                        onClick = {
+                                                            sortMode = mode
+                                                            sortMenuExpanded = false
                                                         }
-                                                        .clip(CircleShape)
-                                                        .background(StudioColors.AccentBlue)
-                                                )
+                                                    )
+                                                }
                                             }
                                         }
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Bin",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = StudioColors.TextPrimary
+
+                                        Spacer(modifier = Modifier.width(2.dp))
+
+                                        // Interactive Recycle Bin pill with pulsing blue dot when non-empty
+                                        val binInteraction = remember { MutableInteractionSource() }
+                                        val infiniteTransition = rememberInfiniteTransition(label = "bin_dot_pulse")
+                                        val dotScale by infiniteTransition.animateFloat(
+                                            initialValue = 0.85f,
+                                            targetValue = 1.25f,
+                                            animationSpec = infiniteRepeatable(
+                                                animation = tween(1100),
+                                                repeatMode = RepeatMode.Reverse
+                                            ),
+                                            label = "bin_dot_scale"
                                         )
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier
+                                                .springPressScale(binInteraction, pressedScale = 0.90f)
+                                                .clip(CircleShape)
+                                                .background(StudioColors.Surface)
+                                                .border(1.dp, StudioColors.Border, CircleShape)
+                                                .clickable(
+                                                    interactionSource = binInteraction,
+                                                    indication = null,
+                                                    onClick = { showingBin = true }
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.TopEnd) {
+                                                Icon(
+                                                    imageVector = if (trashedPhotos.isNotEmpty()) PhosphorIcons.Fill.Trash else PhosphorIcons.Regular.Trash,
+                                                    contentDescription = "Recycle Bin",
+                                                    tint = if (trashedPhotos.isNotEmpty()) StudioColors.TextPrimary else StudioColors.TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                if (trashedPhotos.isNotEmpty()) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .graphicsLayer {
+                                                                scaleX = dotScale
+                                                                scaleY = dotScale
+                                                            }
+                                                            .clip(CircleShape)
+                                                            .background(StudioColors.AccentBlue)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Bin",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = StudioColors.TextPrimary
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
 
-                        // Sub-row below back arrow: photo count on left + All / Favorites filter chips on right
+                        // Expandable clean flat Search bar
+                        AnimatedVisibility(
+                            visible = searchExpanded && !isAlbumSelectionMode,
+                            enter = expandVertically(tween(220, easing = StudioMotion.ScreenEase)) + fadeIn(tween(180)),
+                            exit = shrinkVertically(tween(170, easing = StudioMotion.ExitEase)) + fadeOut(tween(130))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(StudioColors.Surface)
+                                    .border(1.dp, StudioColors.Border, CircleShape)
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = PhosphorIcons.Regular.MagnifyingGlass,
+                                    contentDescription = null,
+                                    tint = StudioColors.TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search by name or date",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = StudioColors.TextSecondary.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        cursorBrush = SolidColor(StudioColors.AccentBlue),
+                                        textStyle = TextStyle(
+                                            color = StudioColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            fontFamily = MaterialTheme.typography.bodyMedium.fontFamily
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    Icon(
+                                        imageVector = PhosphorIcons.Regular.X,
+                                        contentDescription = "Clear",
+                                        tint = StudioColors.TextSecondary,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .clickable { searchQuery = "" }
+                                    )
+                                }
+                            }
+                        }
+
+                        // Sub-row below back arrow: photo count + active sort on left, All / Favorites filter chips on right
                         if (!isAlbumSelectionMode) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 14.dp, bottom = 8.dp),
+                                    .padding(start = 18.dp, end = 14.dp, top = 2.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
+                                val countLabel = buildString {
+                                    if (displayedAlbumPhotos.isNotEmpty()) {
+                                        append("${displayedAlbumPhotos.size} ${if (displayedAlbumPhotos.size == 1) "Photo" else "Photos"}")
+                                        if (sortMode != AlbumSortMode.NEWEST) {
+                                            append(" · ${sortMode.label}")
+                                        }
+                                    }
+                                }
                                 Text(
-                                    text = if (displayedAlbumPhotos.isEmpty()) {
-                                        ""
-                                    } else {
-                                        "${displayedAlbumPhotos.size} ${if (displayedAlbumPhotos.size == 1) "Photo" else "Photos"}"
-                                    },
+                                    text = countLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = StudioColors.TextSecondary
                                 )
@@ -471,10 +675,37 @@ fun RetrevniAlbumOverlay(
                             }
                         }
 
+                        val animatedAlbumGridScale by animateFloatAsState(
+                            targetValue = albumPinchFeedback,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessLow
+                            ),
+                            label = "album_grid_pinch_scale"
+                        )
+                        val albumThumbSizePx = when (albumColumnCount) {
+                            2 -> 380
+                            3 -> 260
+                            4 -> 200
+                            else -> 160
+                        }
+
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .pinchGridColumns(
+                                    columnCount = albumColumnCount,
+                                    minColumns = 2,
+                                    maxColumns = 5,
+                                    enabled = displayedAlbumPhotos.isNotEmpty() && dissolvingAlbumIds.isEmpty(),
+                                    onLiveScaleChange = { albumPinchFeedback = it },
+                                    onColumnCountChange = { next ->
+                                        albumColumnCount = next
+                                        albumColumnToken += 1
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                )
                         ) {
                             when {
                                 isLoading && albumPhotos.isEmpty() -> {
@@ -486,14 +717,26 @@ fun RetrevniAlbumOverlay(
                                 }
                                 displayedAlbumPhotos.isEmpty() -> {
                                     EmptyStateBadge(
-                                        icon = if (favoritesOnly) PhosphorIcons.Regular.Star else PhosphorIcons.Regular.Images,
-                                        label = if (favoritesOnly) "No Favorites" else "No Photos",
+                                        icon = when {
+                                            searchQuery.isNotBlank() -> PhosphorIcons.Regular.MagnifyingGlass
+                                            favoritesOnly -> PhosphorIcons.Regular.Star
+                                            else -> PhosphorIcons.Regular.Images
+                                        },
+                                        label = when {
+                                            searchQuery.isNotBlank() -> "No Matches"
+                                            favoritesOnly -> "No Favorites"
+                                            else -> "No Photos"
+                                        },
                                         modifier = Modifier.align(Alignment.Center)
                                     )
                                 }
                                 else -> {
-                                    val groupedAlbumEntries = remember(displayedAlbumPhotos) {
-                                        PhotoDateGrouping.groupPhotos(displayedAlbumPhotos)
+                                    val groupedAlbumEntries = remember(displayedAlbumPhotos, sortMode) {
+                                        if (sortMode == AlbumSortMode.LARGEST) {
+                                            PhotoDateGrouping.flatPhotos(displayedAlbumPhotos)
+                                        } else {
+                                            PhotoDateGrouping.groupPhotos(displayedAlbumPhotos)
+                                        }
                                     }
                                     val flatAlbumKeys = remember(groupedAlbumEntries) {
                                         groupedAlbumEntries.map { entry ->
@@ -505,12 +748,16 @@ fun RetrevniAlbumOverlay(
                                     }
                                     LazyVerticalGrid(
                                         state = albumGridState,
-                                        columns = GridCells.Fixed(3),
+                                        columns = GridCells.Fixed(albumColumnCount),
                                         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 104.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(if (albumColumnCount >= 5) 3.dp else 4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(if (albumColumnCount >= 5) 3.dp else 4.dp),
                                         modifier = Modifier
                                             .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = animatedAlbumGridScale
+                                                scaleY = animatedAlbumGridScale
+                                            }
                                             .dragToSelectGrid(
                                                 gridState = albumGridState,
                                                 keys = flatAlbumKeys,
@@ -558,6 +805,8 @@ fun RetrevniAlbumOverlay(
                                                         isFavorite = isFavorite,
                                                         isDissolving = isDissolving,
                                                         isRecentlyRestored = isRecentlyRestored,
+                                                        thumbnailSizePx = albumThumbSizePx,
+                                                        compactTile = albumColumnCount >= 5,
                                                         onClick = {
                                                             if (isDissolving) return@AlbumGridPhotoTile
                                                             if (isAlbumSelectionMode) {
@@ -591,6 +840,33 @@ fun RetrevniAlbumOverlay(
                                             }
                                         },
                                         modifier = Modifier.align(Alignment.CenterEnd)
+                                    )
+                                }
+                            }
+
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showAlbumColumnBadge,
+                                enter = fadeIn(tween(180)) + scaleIn(
+                                    initialScale = 0.88f,
+                                    animationSpec = tween(200, easing = StudioMotion.ScreenEase)
+                                ),
+                                exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.92f),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(StudioColors.SurfaceElevated.copy(alpha = 0.94f))
+                                        .border(1.dp, StudioColors.Border, CircleShape)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "$albumColumnCount Columns",
+                                        color = StudioColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -768,10 +1044,37 @@ fun RetrevniAlbumOverlay(
                             )
                         }
 
+                        val animatedBinGridScale by animateFloatAsState(
+                            targetValue = binPinchFeedback,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessLow
+                            ),
+                            label = "bin_grid_pinch_scale"
+                        )
+                        val binThumbSizePx = when (binColumnCount) {
+                            2 -> 380
+                            3 -> 260
+                            4 -> 200
+                            else -> 160
+                        }
+
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .pinchGridColumns(
+                                    columnCount = binColumnCount,
+                                    minColumns = 2,
+                                    maxColumns = 5,
+                                    enabled = trashedPhotos.isNotEmpty(),
+                                    onLiveScaleChange = { binPinchFeedback = it },
+                                    onColumnCountChange = { next ->
+                                        binColumnCount = next
+                                        binColumnToken += 1
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                )
                         ) {
                             if (trashedPhotos.isEmpty()) {
                                 EmptyStateBadge(
@@ -783,12 +1086,16 @@ fun RetrevniAlbumOverlay(
                                 val binKeys = remember(trashedPhotos) { trashedPhotos.map { it.id } }
                                 LazyVerticalGrid(
                                     state = binGridState,
-                                    columns = GridCells.Fixed(3),
+                                    columns = GridCells.Fixed(binColumnCount),
                                     contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 104.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (binColumnCount >= 5) 3.dp else 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (binColumnCount >= 5) 3.dp else 4.dp),
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .graphicsLayer {
+                                            scaleX = animatedBinGridScale
+                                            scaleY = animatedBinGridScale
+                                        }
                                         .dragToSelectGrid(
                                             gridState = binGridState,
                                             keys = binKeys,
@@ -848,7 +1155,7 @@ fun RetrevniAlbumOverlay(
                                             SkeletonPhotoThumbnail(
                                                 data = item.file,
                                                 contentDescription = item.displayName,
-                                                thumbnailSizePx = 260,
+                                                thumbnailSizePx = binThumbSizePx,
                                                 modifier = Modifier.fillMaxSize()
                                             )
 
@@ -918,6 +1225,33 @@ fun RetrevniAlbumOverlay(
                                             }
                                         }
                                     }
+                                }
+                            }
+
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = showBinColumnBadge,
+                                enter = fadeIn(tween(180)) + scaleIn(
+                                    initialScale = 0.88f,
+                                    animationSpec = tween(200, easing = StudioMotion.ScreenEase)
+                                ),
+                                exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.92f),
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(StudioColors.SurfaceElevated.copy(alpha = 0.94f))
+                                        .border(1.dp, StudioColors.Border, CircleShape)
+                                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "$binColumnCount Columns",
+                                        color = StudioColors.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
                             }
 
@@ -1109,49 +1443,153 @@ fun RetrevniAlbumOverlay(
                                     }
                             ) { page ->
                                 val pagePhoto = displayedAlbumPhotos[page]
-                                var zoom by remember(pagePhoto.uri) { mutableFloatStateOf(1f) }
-                                var pan by remember(pagePhoto.uri) { mutableStateOf(Offset.Zero) }
-                                val smoothZoom by animateFloatAsState(
-                                    targetValue = zoom,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    ),
-                                    label = "album_preview_zoom"
-                                )
-                                val smoothPanX by animateFloatAsState(
-                                    targetValue = pan.x,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    ),
-                                    label = "album_preview_pan_x"
-                                )
-                                val smoothPanY by animateFloatAsState(
-                                    targetValue = pan.y,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    ),
-                                    label = "album_preview_pan_y"
-                                )
+                                val zoomAnim = remember(pagePhoto.uri) { Animatable(1f) }
+                                val panXAnim = remember(pagePhoto.uri) { Animatable(0f) }
+                                val panYAnim = remember(pagePhoto.uri) { Animatable(0f) }
+                                var activeGesture by remember(pagePhoto.uri) { mutableStateOf(false) }
+                                var liveZoom by remember(pagePhoto.uri) { mutableFloatStateOf(1f) }
+                                var livePan by remember(pagePhoto.uri) { mutableStateOf(Offset.Zero) }
+
+                                val renderZoom = if (activeGesture) liveZoom else zoomAnim.value
+                                val renderPanX = if (activeGesture) livePan.x else panXAnim.value
+                                val renderPanY = if (activeGesture) livePan.y else panYAnim.value
 
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .clip(RoundedCornerShape(18.dp))
                                         .pointerInput(pagePhoto.uri) {
+                                            awaitEachGesture {
+                                                val firstDown = awaitFirstDown(
+                                                    requireUnconsumed = false,
+                                                    pass = PointerEventPass.Initial
+                                                )
+                                                var multiTouch = false
+                                                var panningZoomed = false
+                                                val startZoom = zoomAnim.value
+                                                val downPos = firstDown.position
+                                                val slop = viewConfiguration.touchSlop
+
+                                                do {
+                                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                    val pressed = event.changes.filter { it.pressed }
+
+                                                    if (pressed.size >= 2) {
+                                                        dismissDragY = 0f
+                                                        if (!activeGesture) {
+                                                            liveZoom = zoomAnim.value
+                                                            livePan = Offset(panXAnim.value, panYAnim.value)
+                                                            activeGesture = true
+                                                        }
+                                                        multiTouch = true
+                                                        val zoomDelta = event.calculateZoom()
+                                                        val panDelta = event.calculatePan()
+                                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                                        if (zoomDelta.isFinite() && zoomDelta > 0f) {
+                                                            val oldZ = liveZoom
+                                                            val nextZ = (oldZ * zoomDelta).coerceIn(1f, 5f)
+                                                            val maxX = (size.width * (nextZ - 1f)) / 2f
+                                                            val maxY = (size.height * (nextZ - 1f)) / 2f
+                                                            val center = Offset(size.width / 2f, size.height / 2f)
+                                                            val cRel = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
+                                                            val scaleFactor = if (oldZ > 0f) nextZ / oldZ else 1f
+                                                            val rawPan = livePan + panDelta + (cRel - livePan) * (1f - scaleFactor)
+                                                            liveZoom = nextZ
+                                                            activePageZoomed = nextZ > 1.02f
+                                                            livePan = if (nextZ <= 1.01f) {
+                                                                Offset.Zero
+                                                            } else {
+                                                                Offset(
+                                                                    x = rawPan.x.coerceIn(-maxX, maxX),
+                                                                    y = rawPan.y.coerceIn(-maxY, maxY)
+                                                                )
+                                                            }
+                                                        }
+                                                        event.changes.forEach { it.consume() }
+                                                    } else if (pressed.size == 1) {
+                                                        if (multiTouch) {
+                                                            event.changes.forEach { it.consume() }
+                                                        } else if (startZoom > 1.02f || (activeGesture && liveZoom > 1.02f)) {
+                                                            val single = pressed.first()
+                                                            val moved = (single.position - downPos).getDistance()
+                                                            val panDelta = event.calculatePan()
+                                                            if (!panningZoomed && moved > slop * 0.45f) {
+                                                                panningZoomed = true
+                                                                if (!activeGesture) {
+                                                                    liveZoom = zoomAnim.value
+                                                                    livePan = Offset(panXAnim.value, panYAnim.value)
+                                                                    activeGesture = true
+                                                                }
+                                                            }
+                                                            if (panningZoomed) {
+                                                                val z = liveZoom
+                                                                val maxX = (size.width * (z - 1f)) / 2f
+                                                                val maxY = (size.height * (z - 1f)) / 2f
+                                                                livePan = Offset(
+                                                                    x = (livePan.x + panDelta.x).coerceIn(-maxX, maxX),
+                                                                    y = (livePan.y + panDelta.y).coerceIn(-maxY, maxY)
+                                                                )
+                                                                event.changes.forEach { it.consume() }
+                                                            }
+                                                        }
+                                                    } else if (multiTouch || panningZoomed) {
+                                                        event.changes.forEach { it.consume() }
+                                                    }
+                                                } while (event.changes.any { it.pressed })
+
+                                                if (activeGesture) {
+                                                    val finalZoom = liveZoom
+                                                    val finalPan = livePan
+                                                    scope.launch {
+                                                        zoomAnim.snapTo(finalZoom)
+                                                        panXAnim.snapTo(finalPan.x)
+                                                        panYAnim.snapTo(finalPan.y)
+                                                        activeGesture = false
+                                                        if (finalZoom < 1.04f) {
+                                                            activePageZoomed = false
+                                                            val spec = spring<Float>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
+                                                            launch { zoomAnim.animateTo(1f, spec) }
+                                                            launch { panXAnim.animateTo(0f, spec) }
+                                                            launch { panYAnim.animateTo(0f, spec) }
+                                                        } else {
+                                                            activePageZoomed = true
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .pointerInput(pagePhoto.uri) {
                                             detectTapGestures(
-                                                onDoubleTap = {
+                                                onDoubleTap = { tapOffset ->
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    if (zoom > 1.15f) {
-                                                        zoom = 1f
-                                                        pan = Offset.Zero
+                                                    val currentZ = if (activeGesture) liveZoom else zoomAnim.value
+                                                    val spec = spring<Float>(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMediumLow
+                                                    )
+                                                    if (currentZ > 1.15f) {
                                                         activePageZoomed = false
+                                                        scope.launch {
+                                                            activeGesture = false
+                                                            launch { zoomAnim.animateTo(1f, spec) }
+                                                            launch { panXAnim.animateTo(0f, spec) }
+                                                            launch { panYAnim.animateTo(0f, spec) }
+                                                        }
                                                     } else {
-                                                        zoom = 2.5f
-                                                        pan = Offset.Zero
+                                                        val targetZ = 2.5f
+                                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                                        val maxX = (size.width * (targetZ - 1f)) / 2f
+                                                        val maxY = (size.height * (targetZ - 1f)) / 2f
+                                                        val rel = tapOffset - center
+                                                        val targetX = (rel.x * (1f - targetZ)).coerceIn(-maxX, maxX)
+                                                        val targetY = (rel.y * (1f - targetZ)).coerceIn(-maxY, maxY)
                                                         activePageZoomed = true
+                                                        scope.launch {
+                                                            activeGesture = false
+                                                            launch { zoomAnim.animateTo(targetZ, spec) }
+                                                            launch { panXAnim.animateTo(targetX, spec) }
+                                                            launch { panYAnim.animateTo(targetY, spec) }
+                                                        }
                                                     }
                                                 }
                                             )
@@ -1159,7 +1597,8 @@ fun RetrevniAlbumOverlay(
                                         .pointerInput(pagePhoto.uri) {
                                             detectVerticalDragGestures(
                                                 onVerticalDrag = { change, dragAmount ->
-                                                    if (zoom <= 1.02f) {
+                                                    val currentZ = if (activeGesture) liveZoom else zoomAnim.value
+                                                    if (currentZ <= 1.02f) {
                                                         val nextY = (dismissDragY + dragAmount).coerceAtLeast(0f)
                                                         if (nextY > 0f) {
                                                             change.consume()
@@ -1178,29 +1617,6 @@ fun RetrevniAlbumOverlay(
                                                     dismissDragY = 0f
                                                 }
                                             )
-                                        }
-                                        .pointerInput(pagePhoto.uri) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(requireUnconsumed = false)
-                                                do {
-                                                    val event = awaitPointerEvent()
-                                                    val pointerCount = event.changes.count { it.pressed }
-                                                    if (pointerCount >= 2 || zoom > 1.01f) {
-                                                        val zoomChange = event.calculateZoom()
-                                                        val panChange = event.calculatePan()
-                                                        val nextZoom = (zoom * zoomChange).coerceIn(1f, 5f)
-                                                        val maxX = (size.width * (nextZoom - 1f)) / 2f
-                                                        val maxY = (size.height * (nextZoom - 1f)) / 2f
-                                                        zoom = nextZoom
-                                                        activePageZoomed = nextZoom > 1.02f
-                                                        pan = if (nextZoom <= 1.01f) Offset.Zero else Offset(
-                                                            (pan.x + panChange.x).coerceIn(-maxX, maxX),
-                                                            (pan.y + panChange.y).coerceIn(-maxY, maxY)
-                                                        )
-                                                        event.changes.forEach { it.consume() }
-                                                    }
-                                                } while (event.changes.any { it.pressed })
-                                            }
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1214,10 +1630,10 @@ fun RetrevniAlbumOverlay(
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .graphicsLayer {
-                                                scaleX = smoothZoom
-                                                scaleY = smoothZoom
-                                                translationX = smoothPanX
-                                                translationY = smoothPanY
+                                                scaleX = renderZoom
+                                                scaleY = renderZoom
+                                                translationX = renderPanX
+                                                translationY = renderPanY
                                             }
                                     )
 
@@ -1469,6 +1885,8 @@ private fun AlbumGridPhotoTile(
     isFavorite: Boolean,
     isDissolving: Boolean,
     isRecentlyRestored: Boolean,
+    thumbnailSizePx: Int = 260,
+    compactTile: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1564,7 +1982,7 @@ private fun AlbumGridPhotoTile(
             SkeletonPhotoThumbnail(
                 data = photo.uri,
                 contentDescription = photo.displayName,
-                thumbnailSizePx = 260,
+                thumbnailSizePx = thumbnailSizePx,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -1616,8 +2034,8 @@ private fun AlbumGridPhotoTile(
                     tint = FavoriteGold,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(7.dp)
-                        .size(15.dp)
+                        .padding(if (compactTile) 4.dp else 7.dp)
+                        .size(if (compactTile) 12.dp else 15.dp)
                 )
             }
 
@@ -1633,11 +2051,11 @@ private fun AlbumGridPhotoTile(
                 exit = fadeOut(tween(110)) + scaleOut(targetScale = 0.5f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
+                    .padding(if (compactTile) 4.dp else 6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(21.dp)
+                        .size(if (compactTile) 18.dp else 21.dp)
                         .clip(CircleShape)
                         .background(
                             if (isSelected) StudioColors.AccentBlue

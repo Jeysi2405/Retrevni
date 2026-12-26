@@ -6,13 +6,13 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -32,6 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,10 +47,13 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -56,6 +61,9 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.engine.OrientationMath
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.pow
@@ -119,6 +127,8 @@ fun FlipCardPhoto(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     peekOriginal: Boolean = false,
+    allowPeekOriginal: Boolean = false,
+    onPeekOriginalChanged: (Boolean) -> Unit = {},
     splitCompareEnabled: Boolean = false,
     splitFraction: Float = 0.5f,
     onSplitFractionChange: (Float) -> Unit = {},
@@ -130,12 +140,18 @@ fun FlipCardPhoto(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
 
     var displayedOp by remember(uri) { mutableStateOf(transformOp) }
     val progress = remember(uri) { Animatable(0f) }
 
-    var zoomScale by remember(uri, transformOp) { mutableFloatStateOf(1f) }
-    var panOffset by remember(uri, transformOp) { mutableStateOf(Offset.Zero) }
+    val zoomAnim = remember(uri, transformOp) { Animatable(1f) }
+    val panXAnim = remember(uri, transformOp) { Animatable(0f) }
+    val panYAnim = remember(uri, transformOp) { Animatable(0f) }
+    var activeGesture by remember(uri, transformOp) { mutableStateOf(false) }
+    var liveZoom by remember(uri, transformOp) { mutableFloatStateOf(1f) }
+    var livePan by remember(uri, transformOp) { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(transformOp) {
         if (transformOp == displayedOp) return@LaunchedEffect
@@ -163,53 +179,177 @@ fun FlipCardPhoto(
     val effectiveOp = if (peekOriginal) JpegTransformOp.NONE else displayedOp
     val showSplit = splitCompareEnabled && !peekOriginal && displayedOp != JpegTransformOp.NONE
 
+    val latestZoomEnabled by rememberUpdatedState(zoomEnabled && !showSplit)
+    val latestAllowPeek by rememberUpdatedState(allowPeekOriginal && !showSplit)
+    val latestOnPeekChanged by rememberUpdatedState(onPeekOriginalChanged)
+
     BoxWithConstraints(
         modifier = modifier
             .clip(shape)
             .then(
-                if (zoomEnabled && !showSplit) {
+                if ((zoomEnabled || allowPeekOriginal) && !showSplit) {
                     Modifier
                         .pointerInput(uri, transformOp) {
+                            awaitEachGesture {
+                                val firstDown = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                var multiTouch = false
+                                var panningZoomed = false
+                                var isPeeking = false
+                                val startZoom = zoomAnim.value
+                                val downPos = firstDown.position
+                                val slop = viewConfiguration.touchSlop
+
+                                var peekJob: Job? = if (latestAllowPeek && startZoom <= 1.02f) {
+                                    scope.launch {
+                                        delay(175L)
+                                        isPeeking = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        latestOnPeekChanged(true)
+                                    }
+                                } else {
+                                    null
+                                }
+
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val pressed = event.changes.filter { it.pressed }
+
+                                    if (pressed.size >= 2) {
+                                        peekJob?.cancel()
+                                        peekJob = null
+                                        if (isPeeking) {
+                                            isPeeking = false
+                                            latestOnPeekChanged(false)
+                                        }
+                                        if (latestZoomEnabled) {
+                                            if (!activeGesture) {
+                                                liveZoom = zoomAnim.value
+                                                livePan = Offset(panXAnim.value, panYAnim.value)
+                                                activeGesture = true
+                                            }
+                                            multiTouch = true
+                                            val zoomDelta = event.calculateZoom()
+                                            val panDelta = event.calculatePan()
+                                            val centroid = event.calculateCentroid(useCurrent = true)
+                                            if (zoomDelta.isFinite() && zoomDelta > 0f) {
+                                                val oldZ = liveZoom
+                                                val nextZ = (oldZ * zoomDelta).coerceIn(1f, 5f)
+                                                val maxX = (size.width * (nextZ - 1f)) / 2f
+                                                val maxY = (size.height * (nextZ - 1f)) / 2f
+                                                val center = Offset(size.width / 2f, size.height / 2f)
+                                                val cRel = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
+                                                val scaleFactor = if (oldZ > 0f) nextZ / oldZ else 1f
+                                                val rawPan = livePan + panDelta + (cRel - livePan) * (1f - scaleFactor)
+                                                liveZoom = nextZ
+                                                livePan = if (nextZ <= 1.01f) {
+                                                    Offset.Zero
+                                                } else {
+                                                    Offset(
+                                                        x = rawPan.x.coerceIn(-maxX, maxX),
+                                                        y = rawPan.y.coerceIn(-maxY, maxY)
+                                                    )
+                                                }
+                                            }
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } else if (pressed.size == 1) {
+                                        val single = pressed.first()
+                                        val moved = (single.position - downPos).getDistance()
+                                        if (moved > slop && !isPeeking) {
+                                            peekJob?.cancel()
+                                            peekJob = null
+                                        }
+                                        if (multiTouch) {
+                                            // Keep consuming until final finger lifts after pinch
+                                            event.changes.forEach { it.consume() }
+                                        } else if (latestZoomEnabled && (startZoom > 1.02f || (activeGesture && liveZoom > 1.02f))) {
+                                            val panDelta = event.calculatePan()
+                                            if (!panningZoomed && moved > slop * 0.45f) {
+                                                panningZoomed = true
+                                                if (!activeGesture) {
+                                                    liveZoom = zoomAnim.value
+                                                    livePan = Offset(panXAnim.value, panYAnim.value)
+                                                    activeGesture = true
+                                                }
+                                            }
+                                            if (panningZoomed) {
+                                                val z = liveZoom
+                                                val maxX = (size.width * (z - 1f)) / 2f
+                                                val maxY = (size.height * (z - 1f)) / 2f
+                                                livePan = Offset(
+                                                    x = (livePan.x + panDelta.x).coerceIn(-maxX, maxX),
+                                                    y = (livePan.y + panDelta.y).coerceIn(-maxY, maxY)
+                                                )
+                                                event.changes.forEach { it.consume() }
+                                            }
+                                        } else if (isPeeking) {
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } else if (multiTouch || panningZoomed || isPeeking) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+
+                                peekJob?.cancel()
+                                if (isPeeking) {
+                                    isPeeking = false
+                                    latestOnPeekChanged(false)
+                                }
+
+                                if (activeGesture) {
+                                    val finalZoom = liveZoom
+                                    val finalPan = livePan
+                                    scope.launch {
+                                        zoomAnim.snapTo(finalZoom)
+                                        panXAnim.snapTo(finalPan.x)
+                                        panYAnim.snapTo(finalPan.y)
+                                        activeGesture = false
+                                        if (finalZoom < 1.04f) {
+                                            launch { zoomAnim.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
+                                            launch { panXAnim.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
+                                            launch { panYAnim.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .pointerInput(uri, transformOp) {
                             detectTapGestures(
-                                onDoubleTap = {
-                                    if (zoomScale > 1.15f) {
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
+                                onDoubleTap = { tapOffset ->
+                                    if (!latestZoomEnabled) return@detectTapGestures
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val currentZ = if (activeGesture) liveZoom else zoomAnim.value
+                                    val spec = spring<Float>(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                    if (currentZ > 1.15f) {
+                                        scope.launch {
+                                            activeGesture = false
+                                            launch { zoomAnim.animateTo(1f, spec) }
+                                            launch { panXAnim.animateTo(0f, spec) }
+                                            launch { panYAnim.animateTo(0f, spec) }
+                                        }
                                     } else {
-                                        zoomScale = 2.5f
-                                        panOffset = Offset.Zero
+                                        val targetZ = 2.5f
+                                        val center = Offset(size.width / 2f, size.height / 2f)
+                                        val maxX = (size.width * (targetZ - 1f)) / 2f
+                                        val maxY = (size.height * (targetZ - 1f)) / 2f
+                                        val rel = tapOffset - center
+                                        val targetX = (rel.x * (1f - targetZ)).coerceIn(-maxX, maxX)
+                                        val targetY = (rel.y * (1f - targetZ)).coerceIn(-maxY, maxY)
+                                        scope.launch {
+                                            activeGesture = false
+                                            launch { zoomAnim.animateTo(targetZ, spec) }
+                                            launch { panXAnim.animateTo(targetX, spec) }
+                                            launch { panYAnim.animateTo(targetY, spec) }
+                                        }
                                     }
                                 }
                             )
-                        }
-                        .pointerInput(uri, transformOp) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent()
-                                    val pointerCount = event.changes.count { it.pressed }
-                                    if (pointerCount >= 2 || zoomScale > 1.01f) {
-                                        val zoomChange = event.calculateZoom()
-                                        val panChange = event.calculatePan()
-                                        val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 5f)
-                                        val maxX = (size.width * (nextZoom - 1f)) / 2f
-                                        val maxY = (size.height * (nextZoom - 1f)) / 2f
-                                        val nextPan = if (nextZoom <= 1.01f) {
-                                            Offset.Zero
-                                        } else {
-                                            Offset(
-                                                x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
-                                                y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
-                                            )
-                                        }
-                                        zoomScale = nextZoom
-                                        panOffset = nextPan
-                                        if (pointerCount >= 2 || nextZoom > 1.01f) {
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                            }
                         }
                 } else {
                     Modifier
@@ -220,30 +360,9 @@ fun FlipCardPhoto(
         val boxH = maxHeight
         val boxWPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
 
-        val smoothZoom by animateFloatAsState(
-            targetValue = zoomScale,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "photo_double_tap_zoom"
-        )
-        val smoothPanX by animateFloatAsState(
-            targetValue = panOffset.x,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "photo_double_tap_pan_x"
-        )
-        val smoothPanY by animateFloatAsState(
-            targetValue = panOffset.y,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "photo_double_tap_pan_y"
-        )
+        val renderZoom = if (activeGesture) liveZoom else zoomAnim.value
+        val renderPanX = if (activeGesture) livePan.x else panXAnim.value
+        val renderPanY = if (activeGesture) livePan.y else panYAnim.value
 
         val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
             Modifier.blur(radius = blurRadiusDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
@@ -252,10 +371,10 @@ fun FlipCardPhoto(
         }
 
         val zoomModifier = Modifier.graphicsLayer {
-            scaleX = smoothZoom
-            scaleY = smoothZoom
-            translationX = smoothPanX
-            translationY = smoothPanY
+            scaleX = renderZoom
+            scaleY = renderZoom
+            translationX = renderPanX
+            translationY = renderPanY
         }
 
         if (showSplit) {
