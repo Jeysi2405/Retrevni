@@ -1,7 +1,10 @@
 package com.retrevni.app.ui.components
 
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,6 +17,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +47,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +74,16 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -101,6 +115,7 @@ fun Modifier.pinchGridColumns(
     onLiveScaleChange: (Float) -> Unit,
     onColumnCountChange: (Int) -> Unit,
 ): Modifier = composed {
+    val haptic = LocalHapticFeedback.current
     val latestColumnCount by rememberUpdatedState(columnCount)
     val latestEnabled by rememberUpdatedState(enabled)
     val latestOnLiveScale by rememberUpdatedState(onLiveScaleChange)
@@ -111,6 +126,7 @@ fun Modifier.pinchGridColumns(
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             var pinchAccum = 1f
             var multiTouchActive = false
+            var hitBoundaryHaptic = false
 
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -121,19 +137,31 @@ fun Modifier.pinchGridColumns(
                     val zoomDelta = event.calculateZoom()
                     if (zoomDelta.isFinite() && zoomDelta > 0f && zoomDelta != 1f) {
                         pinchAccum *= zoomDelta
-                        latestOnLiveScale((1f + (pinchAccum - 1f) * 0.25f).coerceIn(0.95f, 1.05f))
-                        if (pinchAccum >= 1.15f) {
-                            if (latestColumnCount < maxColumns) {
-                                latestOnColumnChange(latestColumnCount + 1)
-                            }
+                        val atMin = latestColumnCount <= minColumns
+                        val atMax = latestColumnCount >= maxColumns
+
+                        if (pinchAccum >= 1.15f && !atMax) {
+                            latestOnColumnChange(latestColumnCount + 1)
                             pinchAccum = 1f
+                            hitBoundaryHaptic = false
                             latestOnLiveScale(1f)
-                        } else if (pinchAccum <= 0.86f) {
-                            if (latestColumnCount > minColumns) {
-                                latestOnColumnChange(latestColumnCount - 1)
-                            }
+                        } else if (pinchAccum <= 0.86f && !atMin) {
+                            latestOnColumnChange(latestColumnCount - 1)
                             pinchAccum = 1f
+                            hitBoundaryHaptic = false
                             latestOnLiveScale(1f)
+                        } else {
+                            if (!hitBoundaryHaptic && ((atMax && pinchAccum >= 1.15f) || (atMin && pinchAccum <= 0.86f))) {
+                                hitBoundaryHaptic = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            latestOnLiveScale(
+                                MotionMath.applyGridBoundaryResistance(
+                                    pinchAccum = pinchAccum,
+                                    atMinColumns = atMin,
+                                    atMaxColumns = atMax
+                                )
+                            )
                         }
                     }
                     event.changes.forEach { it.consume() }
@@ -146,6 +174,84 @@ fun Modifier.pinchGridColumns(
             if (multiTouchActive) {
                 latestOnLiveScale(1f)
             }
+        }
+    }
+}
+
+/**
+ * Vertical odometer-style rolling counter that rolls only the digits that change,
+ * sliding upward when increasing and downward when decreasing.
+ */
+@Composable
+fun AnimatedRollingCounter(
+    count: Int,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    prefix: String = "",
+    suffix: String = "",
+    fontWeight: FontWeight? = null,
+    fontSize: TextUnit = TextUnit.Unspecified,
+) {
+    var previousCount by remember { mutableIntStateOf(count) }
+    val increasing = count >= previousCount
+    SideEffect {
+        previousCount = count
+    }
+
+    val resolvedStyle = style.copy(
+        color = color,
+        fontWeight = fontWeight ?: style.fontWeight,
+        fontSize = if (fontSize != TextUnit.Unspecified) fontSize else style.fontSize
+    )
+    val digits = count.toString()
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.animateContentSize(
+            animationSpec = tween(durationMillis = 180, easing = StudioMotion.ScreenEase)
+        )
+    ) {
+        if (prefix.isNotEmpty()) {
+            Text(
+                text = prefix,
+                style = resolvedStyle,
+                maxLines = 1
+            )
+        }
+
+        digits.forEachIndexed { index, digit ->
+            val placeKey = digits.length - 1 - index
+            key(placeKey) {
+                AnimatedContent(
+                    targetState = digit,
+                    transitionSpec = {
+                        val dir = if (increasing) 1 else -1
+                        (slideInVertically(tween(220, easing = StudioMotion.ScreenEase)) { fullHeight -> dir * fullHeight } +
+                            fadeIn(tween(180)))
+                            .togetherWith(
+                                slideOutVertically(tween(180, easing = StudioMotion.ExitEase)) { fullHeight -> -dir * fullHeight } +
+                                    fadeOut(tween(130))
+                            )
+                            .using(SizeTransform(clip = true))
+                    },
+                    label = "rolling_digit_$placeKey"
+                ) { ch ->
+                    Text(
+                        text = ch.toString(),
+                        style = resolvedStyle,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        if (suffix.isNotEmpty()) {
+            Text(
+                text = suffix,
+                style = resolvedStyle,
+                maxLines = 1
+            )
         }
     }
 }

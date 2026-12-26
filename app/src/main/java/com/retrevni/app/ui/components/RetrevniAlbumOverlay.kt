@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -83,14 +84,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -100,12 +104,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -142,6 +152,7 @@ import com.retrevni.app.ui.theme.StudioColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -190,6 +201,7 @@ fun RetrevniAlbumOverlay(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val albumEase = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
@@ -202,6 +214,113 @@ fun RetrevniAlbumOverlay(
     var sortMenuExpanded by remember { mutableStateOf(false) }
     var previewStartIndex by remember { mutableStateOf<Int?>(null) }
     var pendingConfirm by remember { mutableStateOf<AlbumConfirmAction?>(null) }
+
+    // Shared-element photo zoom state (tile <-> full-screen preview)
+    var overlayRootOrigin by remember { mutableStateOf(Offset.Zero) }
+    val albumTileBounds = remember { mutableStateMapOf<Long, Rect>() }
+    var pagerBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    var heroOpening by remember { mutableStateOf(false) }
+    var heroClosing by remember { mutableStateOf(false) }
+    var heroPhotoId by remember { mutableStateOf<Long?>(null) }
+    var heroPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var heroPhotoW by remember { mutableIntStateOf(0) }
+    var heroPhotoH by remember { mutableIntStateOf(0) }
+    var heroFromRect by remember { mutableStateOf<Rect?>(null) }
+    var heroToRect by remember { mutableStateOf<Rect?>(null) }
+    val heroAnim = remember { Animatable(1f) }
+
+    var activePreviewPhotoRef by remember { mutableStateOf<DevicePhoto?>(null) }
+    var activePreviewDismissYRef by remember { mutableFloatStateOf(0f) }
+    var activePreviewScaleRef by remember { mutableFloatStateOf(1f) }
+
+    fun openPreviewWithHero(photo: DevicePhoto, photoIndex: Int) {
+        val origin = albumTileBounds[photo.mediaId]
+        previewStartIndex = photoIndex
+        if (origin != null) {
+            heroPhotoId = photo.mediaId
+            heroPhotoUri = photo.uri
+            heroPhotoW = photo.width
+            heroPhotoH = photo.height
+            heroFromRect = origin
+            heroToRect = null
+            heroClosing = false
+            heroOpening = true
+        } else {
+            heroOpening = false
+            heroClosing = false
+            heroPhotoId = null
+        }
+    }
+
+    fun dismissPreviewWithHero(
+        photo: DevicePhoto?,
+        currentDismissY: Float = 0f,
+        currentScale: Float = 1f,
+    ) {
+        if (heroClosing) return
+        val stage = pagerBoundsInRoot
+        val destTile = photo?.let { albumTileBounds[it.mediaId] }
+        if (photo != null && stage != null && destTile != null) {
+            val baseRect = fitRectForAspect(stage, photo.width, photo.height)
+            val cx = stage.center.x
+            val cy = stage.center.y + currentDismissY
+            val fromW = baseRect.width * currentScale
+            val fromH = baseRect.height * currentScale
+            val currentVisualRect = Rect(
+                left = cx - fromW / 2f,
+                top = cy - fromH / 2f,
+                right = cx + fromW / 2f,
+                bottom = cy + fromH / 2f
+            )
+            heroOpening = false
+            heroClosing = true
+            heroPhotoId = photo.mediaId
+            heroPhotoUri = photo.uri
+            heroPhotoW = photo.width
+            heroPhotoH = photo.height
+            heroFromRect = currentVisualRect
+            heroToRect = destTile
+            scope.launch {
+                heroAnim.snapTo(0f)
+                heroAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 270, easing = StudioMotion.ScreenEase)
+                )
+                previewStartIndex = null
+                heroClosing = false
+                heroPhotoId = null
+                heroFromRect = null
+                heroToRect = null
+            }
+        } else {
+            previewStartIndex = null
+            heroOpening = false
+            heroClosing = false
+            heroPhotoId = null
+        }
+    }
+
+    LaunchedEffect(previewStartIndex, heroOpening) {
+        if (heroOpening && previewStartIndex != null && heroFromRect != null) {
+            var stage = pagerBoundsInRoot
+            var waits = 0
+            while (stage == null && waits < 6) {
+                withFrameNanos { }
+                stage = pagerBoundsInRoot
+                waits++
+            }
+            if (stage != null) {
+                heroToRect = fitRectForAspect(stage, heroPhotoW, heroPhotoH)
+                heroAnim.snapTo(0f)
+                heroAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 300, easing = StudioMotion.ScreenEase)
+                )
+            }
+            heroOpening = false
+            heroPhotoId = null
+        }
+    }
 
     var albumColumnCount by remember { mutableIntStateOf(3) }
     var albumColumnToken by remember { mutableIntStateOf(0) }
@@ -274,7 +393,11 @@ fun RetrevniAlbumOverlay(
     BackHandler {
         when {
             pendingConfirm != null -> pendingConfirm = null
-            previewStartIndex != null -> previewStartIndex = null
+            previewStartIndex != null -> dismissPreviewWithHero(
+                photo = activePreviewPhotoRef,
+                currentDismissY = activePreviewDismissYRef,
+                currentScale = activePreviewScaleRef
+            )
             showingBin && isBinSelectionMode -> selectedBinIds.clear()
             showingBin -> showingBin = false
             isAlbumSelectionMode -> selectedAlbumIds.clear()
@@ -296,6 +419,9 @@ fun RetrevniAlbumOverlay(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
+                .onGloballyPositioned { coords ->
+                    overlayRootOrigin = coords.positionInRoot()
+                }
         ) {
             AnimatedContent(
                 targetState = showingBin,
@@ -341,8 +467,9 @@ fun RetrevniAlbumOverlay(
                                         onClick = { selectedAlbumIds.clear() }
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "${selectedAlbumIds.size} Selected",
+                                    AnimatedRollingCounter(
+                                        count = selectedAlbumIds.size,
+                                        suffix = " Selected",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = StudioColors.TextPrimary,
                                         modifier = Modifier.weight(1f)
@@ -603,7 +730,7 @@ fun RetrevniAlbumOverlay(
                             }
                         }
 
-                        // Sub-row below back arrow: photo count + active sort on left, All / Favorites filter chips on right
+                        // Sub-row below back arrow: rolling photo count + active sort on left, sliding All / Favorites segmented pill on right
                         if (!isAlbumSelectionMode) {
                             Row(
                                 modifier = Modifier
@@ -612,48 +739,28 @@ fun RetrevniAlbumOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                val countLabel = buildString {
-                                    if (displayedAlbumPhotos.isNotEmpty()) {
-                                        append("${displayedAlbumPhotos.size} ${if (displayedAlbumPhotos.size == 1) "Photo" else "Photos"}")
-                                        if (sortMode != AlbumSortMode.NEWEST) {
-                                            append(" · ${sortMode.label}")
+                                if (displayedAlbumPhotos.isNotEmpty()) {
+                                    val photoWord = if (displayedAlbumPhotos.size == 1) " Photo" else " Photos"
+                                    val sortSuffix = if (sortMode != AlbumSortMode.NEWEST) " · ${sortMode.label}" else ""
+                                    AnimatedRollingCounter(
+                                        count = displayedAlbumPhotos.size,
+                                        suffix = "$photoWord$sortSuffix",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = StudioColors.TextSecondary
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.width(1.dp))
+                                }
+
+                                SlidingAlbumFilterBar(
+                                    favoritesOnly = favoritesOnly,
+                                    onSelectFavorites = { nextFav ->
+                                        if (nextFav != favoritesOnly) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            favoritesOnly = nextFav
                                         }
                                     }
-                                }
-                                Text(
-                                    text = countLabel,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = StudioColors.TextSecondary
                                 )
-
-                                Row(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(StudioColors.Surface)
-                                        .border(1.dp, StudioColors.Border, CircleShape)
-                                        .padding(3.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    AlbumFilterPill(
-                                        label = "All",
-                                        selected = !favoritesOnly,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            favoritesOnly = false
-                                        }
-                                    )
-                                    AlbumFilterPill(
-                                        label = "Favorites",
-                                        icon = if (favoritesOnly) PhosphorIcons.Fill.Star else PhosphorIcons.Regular.Star,
-                                        iconTint = if (favoritesOnly) FavoriteGold else StudioColors.TextSecondary,
-                                        selected = favoritesOnly,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            favoritesOnly = true
-                                        }
-                                    )
-                                }
                             }
                         }
 
@@ -678,8 +785,8 @@ fun RetrevniAlbumOverlay(
                         val animatedAlbumGridScale by animateFloatAsState(
                             targetValue = albumPinchFeedback,
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessLow
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
                             ),
                             label = "album_grid_pinch_scale"
                         )
@@ -798,6 +905,8 @@ fun RetrevniAlbumOverlay(
                                                     val isRecentlyRestored = photo.uri.toString() in recentlyRestoredUris ||
                                                         photo.displayName in recentlyRestoredNames
 
+                                                    val isHiddenForHero = (heroOpening || heroClosing) && heroPhotoId == photo.mediaId
+
                                                     AlbumGridPhotoTile(
                                                         photo = photo,
                                                         isSelected = isSelected,
@@ -814,15 +923,22 @@ fun RetrevniAlbumOverlay(
                                                                 if (isSelected) selectedAlbumIds.remove(photo.mediaId)
                                                                 else selectedAlbumIds.add(photo.mediaId)
                                                             } else {
-                                                                previewStartIndex = entry.photoIndex
+                                                                openPreviewWithHero(photo, entry.photoIndex)
                                                             }
                                                         },
-                                                        modifier = Modifier.animateItem(
-                                                            placementSpec = spring(
-                                                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                                                stiffness = Spring.StiffnessLow
+                                                        modifier = Modifier
+                                                            .animateItem(
+                                                                placementSpec = spring(
+                                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                                    stiffness = Spring.StiffnessLow
+                                                                )
                                                             )
-                                                        )
+                                                            .onGloballyPositioned { coords ->
+                                                                albumTileBounds[photo.mediaId] = coords.boundsInRoot()
+                                                            }
+                                                            .graphicsLayer {
+                                                                alpha = if (isHiddenForHero) 0f else 1f
+                                                            }
                                                     )
                                                 }
                                             }
@@ -966,8 +1082,9 @@ fun RetrevniAlbumOverlay(
                                         onClick = { selectedBinIds.clear() }
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "${selectedBinIds.size} Selected",
+                                    AnimatedRollingCounter(
+                                        count = selectedBinIds.size,
+                                        suffix = " Selected",
                                         style = MaterialTheme.typography.titleMedium,
                                         color = StudioColors.TextPrimary,
                                         modifier = Modifier.weight(1f)
@@ -1036,8 +1153,9 @@ fun RetrevniAlbumOverlay(
                         }
 
                         if (!isBinSelectionMode && trashedPhotos.isNotEmpty()) {
-                            Text(
-                                text = "${trashedPhotos.size} ${if (trashedPhotos.size == 1) "Photo" else "Photos"}",
+                            AnimatedRollingCounter(
+                                count = trashedPhotos.size,
+                                suffix = if (trashedPhotos.size == 1) " Photo" else " Photos",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = StudioColors.TextSecondary,
                                 modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
@@ -1047,8 +1165,8 @@ fun RetrevniAlbumOverlay(
                         val animatedBinGridScale by animateFloatAsState(
                             targetValue = binPinchFeedback,
                             animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessLow
+                                dampingRatio = Spring.DampingRatioLowBouncy,
+                                stiffness = Spring.StiffnessMediumLow
                             ),
                             label = "bin_grid_pinch_scale"
                         )
@@ -1299,14 +1417,9 @@ fun RetrevniAlbumOverlay(
                 }
             }
 
-            // Full-screen swipeable HorizontalPager preview with Pinch-to-Zoom, Star favorite, & tappable Photo Info
-            AnimatedVisibility(
-                visible = previewStartIndex != null && displayedAlbumPhotos.isNotEmpty(),
-                enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
-                    scaleIn(initialScale = 0.96f, animationSpec = tween(250, easing = StudioMotion.ScreenEase)),
-                exit = fadeOut(tween(170, easing = StudioMotion.ExitEase)) +
-                    scaleOut(targetScale = 0.96f, animationSpec = tween(170))
-            ) {
+            // Full-screen swipeable HorizontalPager preview with Shared-Element Zoom, Elastic Pinch-to-Zoom, Star favorite, & Photo Info
+            val previewVisible = previewStartIndex != null && displayedAlbumPhotos.isNotEmpty()
+            if (previewVisible) {
                 val startIdx = (previewStartIndex ?: 0).coerceIn(0, (displayedAlbumPhotos.size - 1).coerceAtLeast(0))
                 val pagerState = rememberPagerState(
                     initialPage = startIdx,
@@ -1330,8 +1443,25 @@ fun RetrevniAlbumOverlay(
                         label = "preview_dismiss_y"
                     )
                     val dismissProgress = (smoothDismissY / 360f).coerceIn(0f, 1f)
-                    val previewBgAlpha = (1f - dismissProgress * 0.65f).coerceIn(0.35f, 1f)
+                    val dragBgAlpha = (1f - dismissProgress * 0.65f).coerceIn(0.35f, 1f)
                     val previewDragScale = (1f - dismissProgress * 0.14f).coerceIn(0.86f, 1f)
+
+                    activePreviewPhotoRef = activePhoto
+                    activePreviewDismissYRef = smoothDismissY
+                    activePreviewScaleRef = previewDragScale
+
+                    val heroActive = heroOpening || heroClosing
+                    val heroT = heroAnim.value
+                    val previewBgAlpha = when {
+                        heroOpening -> heroT.coerceIn(0f, 1f)
+                        heroClosing -> ((1f - heroT) * dragBgAlpha).coerceIn(0f, 1f)
+                        else -> dragBgAlpha
+                    }
+                    val chromeAlpha = when {
+                        heroOpening -> ((heroT - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        heroClosing -> (1f - heroT * 1.8f).coerceIn(0f, 1f)
+                        else -> (1f - dismissProgress * 1.6f).coerceIn(0f, 1f)
+                    }
 
                     val isFav = AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, activePhoto.displayName)
                     val starInteraction = remember { MutableInteractionSource() }
@@ -1362,14 +1492,20 @@ fun RetrevniAlbumOverlay(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer { alpha = (1f - dismissProgress * 1.6f).coerceIn(0f, 1f) },
+                                    .graphicsLayer { alpha = chromeAlpha },
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 InteractiveIconButton(
                                     icon = PhosphorIcons.Regular.ArrowLeft,
                                     contentDescription = "Back",
                                     nudgeXOnPressPx = -6f,
-                                    onClick = { previewStartIndex = null }
+                                    onClick = {
+                                        dismissPreviewWithHero(
+                                            photo = activePhoto,
+                                            currentDismissY = smoothDismissY,
+                                            currentScale = previewDragScale
+                                        )
+                                    }
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column(
@@ -1431,12 +1567,16 @@ fun RetrevniAlbumOverlay(
 
                             HorizontalPager(
                                 state = pagerState,
-                                userScrollEnabled = !activePageZoomed && dismissDragY <= 4f,
+                                userScrollEnabled = !heroActive && !activePageZoomed && dismissDragY <= 4f,
                                 pageSpacing = 12.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    .onGloballyPositioned { coords ->
+                                        pagerBoundsInRoot = coords.boundsInRoot()
+                                    }
                                     .graphicsLayer {
+                                        alpha = if (heroActive) 0f else 1f
                                         translationY = smoothDismissY
                                         scaleX = previewDragScale
                                         scaleY = previewDragScale
@@ -1467,6 +1607,7 @@ fun RetrevniAlbumOverlay(
                                                 var multiTouch = false
                                                 var panningZoomed = false
                                                 val startZoom = zoomAnim.value
+                                                var rawPinchZoom = startZoom
                                                 val downPos = firstDown.position
                                                 val slop = viewConfiguration.touchSlop
 
@@ -1478,6 +1619,7 @@ fun RetrevniAlbumOverlay(
                                                         dismissDragY = 0f
                                                         if (!activeGesture) {
                                                             liveZoom = zoomAnim.value
+                                                            rawPinchZoom = zoomAnim.value
                                                             livePan = Offset(panXAnim.value, panYAnim.value)
                                                             activeGesture = true
                                                         }
@@ -1487,9 +1629,11 @@ fun RetrevniAlbumOverlay(
                                                         val centroid = event.calculateCentroid(useCurrent = true)
                                                         if (zoomDelta.isFinite() && zoomDelta > 0f) {
                                                             val oldZ = liveZoom
-                                                            val nextZ = (oldZ * zoomDelta).coerceIn(1f, 5f)
-                                                            val maxX = (size.width * (nextZ - 1f)) / 2f
-                                                            val maxY = (size.height * (nextZ - 1f)) / 2f
+                                                            rawPinchZoom = (rawPinchZoom * zoomDelta).coerceIn(0.45f, 7.5f)
+                                                            val nextZ = MotionMath.applyElasticZoom(rawPinchZoom, 1f, 5f)
+                                                            val panZ = nextZ.coerceIn(1f, 5f)
+                                                            val maxX = (size.width * (panZ - 1f)) / 2f
+                                                            val maxY = (size.height * (panZ - 1f)) / 2f
                                                             val center = Offset(size.width / 2f, size.height / 2f)
                                                             val cRel = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
                                                             val scaleFactor = if (oldZ > 0f) nextZ / oldZ else 1f
@@ -1517,12 +1661,13 @@ fun RetrevniAlbumOverlay(
                                                                 panningZoomed = true
                                                                 if (!activeGesture) {
                                                                     liveZoom = zoomAnim.value
+                                                                    rawPinchZoom = zoomAnim.value
                                                                     livePan = Offset(panXAnim.value, panYAnim.value)
                                                                     activeGesture = true
                                                                 }
                                                             }
                                                             if (panningZoomed) {
-                                                                val z = liveZoom
+                                                                val z = liveZoom.coerceIn(1f, 5f)
                                                                 val maxX = (size.width * (z - 1f)) / 2f
                                                                 val maxY = (size.height * (z - 1f)) / 2f
                                                                 livePan = Offset(
@@ -1545,12 +1690,22 @@ fun RetrevniAlbumOverlay(
                                                         panXAnim.snapTo(finalPan.x)
                                                         panYAnim.snapTo(finalPan.y)
                                                         activeGesture = false
+                                                        val elasticSpec = spring<Float>(
+                                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
                                                         if (finalZoom < 1.04f) {
                                                             activePageZoomed = false
-                                                            val spec = spring<Float>(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)
-                                                            launch { zoomAnim.animateTo(1f, spec) }
-                                                            launch { panXAnim.animateTo(0f, spec) }
-                                                            launch { panYAnim.animateTo(0f, spec) }
+                                                            launch { zoomAnim.animateTo(1f, elasticSpec) }
+                                                            launch { panXAnim.animateTo(0f, elasticSpec) }
+                                                            launch { panYAnim.animateTo(0f, elasticSpec) }
+                                                        } else if (finalZoom > 5f) {
+                                                            activePageZoomed = true
+                                                            val maxX = (size.width * 4f) / 2f
+                                                            val maxY = (size.height * 4f) / 2f
+                                                            launch { zoomAnim.animateTo(5f, elasticSpec) }
+                                                            launch { panXAnim.animateTo(finalPan.x.coerceIn(-maxX, maxX), elasticSpec) }
+                                                            launch { panYAnim.animateTo(finalPan.y.coerceIn(-maxY, maxY), elasticSpec) }
                                                         } else {
                                                             activePageZoomed = true
                                                         }
@@ -1598,7 +1753,7 @@ fun RetrevniAlbumOverlay(
                                             detectVerticalDragGestures(
                                                 onVerticalDrag = { change, dragAmount ->
                                                     val currentZ = if (activeGesture) liveZoom else zoomAnim.value
-                                                    if (currentZ <= 1.02f) {
+                                                    if (!heroActive && currentZ <= 1.02f) {
                                                         val nextY = (dismissDragY + dragAmount).coerceAtLeast(0f)
                                                         if (nextY > 0f) {
                                                             change.consume()
@@ -1609,9 +1764,17 @@ fun RetrevniAlbumOverlay(
                                                 onDragEnd = {
                                                     if (dismissDragY > 155f) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        previewStartIndex = null
+                                                        val startY = smoothDismissY
+                                                        val startScale = previewDragScale
+                                                        dismissDragY = 0f
+                                                        dismissPreviewWithHero(
+                                                            photo = activePhoto,
+                                                            currentDismissY = startY,
+                                                            currentScale = startScale
+                                                        )
+                                                    } else {
+                                                        dismissDragY = 0f
                                                     }
-                                                    dismissDragY = 0f
                                                 },
                                                 onDragCancel = {
                                                     dismissDragY = 0f
@@ -1664,7 +1827,7 @@ fun RetrevniAlbumOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 6.dp)
-                                    .graphicsLayer { alpha = (1f - dismissProgress * 1.6f).coerceIn(0f, 1f) },
+                                    .graphicsLayer { alpha = chromeAlpha },
                                 contentAlignment = Alignment.Center
                             ) {
                                 FrostedFloatingNavBar(
@@ -1717,6 +1880,40 @@ fun RetrevniAlbumOverlay(
                             }
                         }
                     }
+                }
+            }
+
+            // Flying Shared-Element Hero Layer (grid tile <-> full-screen preview)
+            if ((heroOpening || heroClosing) && heroFromRect != null && heroToRect != null && heroPhotoUri != null) {
+                val fromR = heroFromRect!!
+                val toR = heroToRect!!
+                val t = heroAnim.value.coerceIn(0f, 1f)
+                val left = fromR.left + (toR.left - fromR.left) * t - overlayRootOrigin.x
+                val top = fromR.top + (toR.top - fromR.top) * t - overlayRootOrigin.y
+                val widthPx = (fromR.width + (toR.width - fromR.width) * t).coerceAtLeast(1f)
+                val heightPx = (fromR.height + (toR.height - fromR.height) * t).coerceAtLeast(1f)
+                val cornerDp = if (heroOpening) {
+                    (8f + (18f - 8f) * t).dp
+                } else {
+                    (18f + (8f - 18f) * t).dp
+                }
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
+                        .width(with(density) { widthPx.toDp() })
+                        .height(with(density) { heightPx.toDp() })
+                        .clip(RoundedCornerShape(cornerDp))
+                ) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(heroPhotoUri)
+                            .crossfade(false)
+                            .build(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
 
@@ -1816,54 +2013,148 @@ fun RetrevniAlbumOverlay(
     }
 }
 
+private fun fitRectForAspect(stage: Rect, photoWidth: Int, photoHeight: Int): Rect {
+    if (photoWidth <= 0 || photoHeight <= 0 || stage.width <= 0f || stage.height <= 0f) {
+        return stage
+    }
+    val photoRatio = photoWidth.toFloat() / photoHeight.toFloat()
+    val stageRatio = stage.width / stage.height
+    val fittedW: Float
+    val fittedH: Float
+    if (photoRatio >= stageRatio) {
+        fittedW = stage.width
+        fittedH = stage.width / photoRatio
+    } else {
+        fittedH = stage.height
+        fittedW = stage.height * photoRatio
+    }
+    val left = stage.center.x - fittedW / 2f
+    val top = stage.center.y - fittedH / 2f
+    return Rect(left, top, left + fittedW, top + fittedH)
+}
+
 @Composable
-private fun AlbumFilterPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector? = null,
-    iconTint: Color = StudioColors.TextSecondary,
+private fun SlidingAlbumFilterBar(
+    favoritesOnly: Boolean,
+    onSelectFavorites: (Boolean) -> Unit,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(
-        targetValue = if (selected) StudioColors.AccentBlue else Color.Transparent,
-        animationSpec = tween(180),
-        label = "album_filter_bg"
+    val density = LocalDensity.current
+    var allWidthPx by remember { mutableIntStateOf(0) }
+    var favWidthPx by remember { mutableIntStateOf(0) }
+    var pillHeightPx by remember { mutableIntStateOf(0) }
+    val gapPx = with(density) { 2.dp.roundToPx() }
+
+    val targetOffsetX = if (favoritesOnly) (allWidthPx + gapPx).toFloat() else 0f
+    val targetWidth = if (favoritesOnly) favWidthPx.toFloat() else allWidthPx.toFloat()
+
+    val animOffsetX by animateFloatAsState(
+        targetValue = targetOffsetX,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "sliding_filter_offset"
     )
-    val fg by animateColorAsState(
-        targetValue = if (selected) Color.White else StudioColors.TextSecondary,
-        animationSpec = tween(180),
-        label = "album_filter_fg"
+    val animWidth by animateFloatAsState(
+        targetValue = targetWidth,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioLowBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "sliding_filter_width"
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    val allFg by animateColorAsState(
+        targetValue = if (!favoritesOnly) Color.White else StudioColors.TextSecondary,
+        animationSpec = tween(200),
+        label = "sliding_all_fg"
+    )
+    val favFg by animateColorAsState(
+        targetValue = if (favoritesOnly) Color.White else StudioColors.TextSecondary,
+        animationSpec = tween(200),
+        label = "sliding_fav_fg"
+    )
+
+    val allInteraction = remember { MutableInteractionSource() }
+    val favInteraction = remember { MutableInteractionSource() }
+
+    Box(
         modifier = Modifier
-            .springPressScale(interactionSource, pressedScale = 0.92f)
             .clip(CircleShape)
-            .background(bg)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 11.dp, vertical = 5.dp)
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, CircleShape)
+            .padding(3.dp)
     ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) FavoriteGold else iconTint,
-                modifier = Modifier.size(13.dp)
+        if (animWidth > 0f && pillHeightPx > 0) {
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(animOffsetX.roundToInt(), 0) }
+                    .width(with(density) { animWidth.toDp() })
+                    .height(with(density) { pillHeightPx.toDp() })
+                    .clip(CircleShape)
+                    .background(StudioColors.AccentBlue)
             )
-            Spacer(modifier = Modifier.width(5.dp))
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = fg
-        )
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .onSizeChanged { sz ->
+                        allWidthPx = sz.width
+                        if (sz.height > pillHeightPx) pillHeightPx = sz.height
+                    }
+                    .springPressScale(allInteraction, pressedScale = 0.94f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = allInteraction,
+                        indication = null,
+                        onClick = { onSelectFavorites(false) }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "All",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = allFg
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .onSizeChanged { sz ->
+                        favWidthPx = sz.width
+                        if (sz.height > pillHeightPx) pillHeightPx = sz.height
+                    }
+                    .springPressScale(favInteraction, pressedScale = 0.94f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = favInteraction,
+                        indication = null,
+                        onClick = { onSelectFavorites(true) }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Icon(
+                    imageVector = if (favoritesOnly) PhosphorIcons.Fill.Star else PhosphorIcons.Regular.Star,
+                    contentDescription = null,
+                    tint = if (favoritesOnly) FavoriteGold else StudioColors.TextSecondary,
+                    modifier = Modifier.size(13.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "Favorites",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = favFg
+                )
+            }
+        }
     }
 }
 

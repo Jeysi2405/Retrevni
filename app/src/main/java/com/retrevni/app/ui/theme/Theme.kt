@@ -1,5 +1,8 @@
 package com.retrevni.app.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -10,7 +13,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -69,7 +73,9 @@ private val LightStudioPalette = StudioPalette(
     danger = Color(0xFFDC2626),
 )
 
-val LocalStudioColors = staticCompositionLocalOf { DarkStudioPalette }
+val LocalStudioColors = compositionLocalOf { DarkStudioPalette }
+
+private val ThemeCrossfadeEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
  * Dynamic theme-aware studio color accessor so every screen automatically adapts
@@ -222,10 +228,71 @@ fun RetrevniTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val palette = if (isDark) DarkStudioPalette else LightStudioPalette
-    val colorScheme = if (isDark) DarkStudioColorScheme else LightStudioColorScheme
+    val target = if (isDark) DarkStudioPalette else LightStudioPalette
+    val animSpec = tween<Color>(durationMillis = 320, easing = ThemeCrossfadeEase)
 
-    CompositionLocalProvider(LocalStudioColors provides palette) {
+    val background by animateColorAsState(target.background, animSpec, label = "theme_bg")
+    val surface by animateColorAsState(target.surface, animSpec, label = "theme_surface")
+    val surfaceElevated by animateColorAsState(target.surfaceElevated, animSpec, label = "theme_surface_elevated")
+    val border by animateColorAsState(target.border, animSpec, label = "theme_border")
+    val textPrimary by animateColorAsState(target.textPrimary, animSpec, label = "theme_text_primary")
+    val textSecondary by animateColorAsState(target.textSecondary, animSpec, label = "theme_text_secondary")
+    val primaryButtonBg by animateColorAsState(target.primaryButtonBg, animSpec, label = "theme_primary_btn_bg")
+    val primaryButtonFg by animateColorAsState(target.primaryButtonFg, animSpec, label = "theme_primary_btn_fg")
+    val accentBlueText by animateColorAsState(target.accentBlueText, animSpec, label = "theme_accent_text")
+    val danger by animateColorAsState(target.danger, animSpec, label = "theme_danger")
+
+    val animatedPalette = StudioPalette(
+        isDark = isDark,
+        background = background,
+        surface = surface,
+        surfaceElevated = surfaceElevated,
+        border = border,
+        textPrimary = textPrimary,
+        textSecondary = textSecondary,
+        primaryButtonBg = primaryButtonBg,
+        primaryButtonFg = primaryButtonFg,
+        accentBlue = target.accentBlue,
+        accentBluePressed = target.accentBluePressed,
+        accentBlueText = accentBlueText,
+        danger = danger,
+    )
+
+    val colorScheme = if (isDark) {
+        darkColorScheme(
+            primary = animatedPalette.accentBlue,
+            onPrimary = Color.White,
+            secondary = animatedPalette.accentBlueText,
+            onSecondary = animatedPalette.background,
+            background = animatedPalette.background,
+            onBackground = animatedPalette.textPrimary,
+            surface = animatedPalette.surface,
+            onSurface = animatedPalette.textPrimary,
+            surfaceVariant = animatedPalette.surfaceElevated,
+            onSurfaceVariant = animatedPalette.textSecondary,
+            outline = animatedPalette.border,
+            error = animatedPalette.danger,
+            onError = Color.White,
+        )
+    } else {
+        lightColorScheme(
+            primary = animatedPalette.accentBlue,
+            onPrimary = Color.White,
+            secondary = animatedPalette.accentBlueText,
+            onSecondary = Color.White,
+            background = animatedPalette.background,
+            onBackground = animatedPalette.textPrimary,
+            surface = animatedPalette.surface,
+            onSurface = animatedPalette.textPrimary,
+            surfaceVariant = animatedPalette.surfaceElevated,
+            onSurfaceVariant = animatedPalette.textSecondary,
+            outline = animatedPalette.border,
+            error = animatedPalette.danger,
+            onError = Color.White,
+        )
+    }
+
+    CompositionLocalProvider(LocalStudioColors provides animatedPalette) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = RetrevniTypography

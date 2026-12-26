@@ -65,6 +65,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -144,6 +145,7 @@ fun FlipCardPhoto(
     val scope = rememberCoroutineScope()
 
     var displayedOp by remember(uri) { mutableStateOf(transformOp) }
+    var activeMotionAxis by remember(uri) { mutableStateOf(FlipAxisMotion.GENERIC) }
     val progress = remember(uri) { Animatable(0f) }
 
     val zoomAnim = remember(uri, transformOp) { Animatable(1f) }
@@ -156,6 +158,7 @@ fun FlipCardPhoto(
     LaunchedEffect(transformOp) {
         if (transformOp == displayedOp) return@LaunchedEffect
 
+        activeMotionAxis = MotionMath.inferTransformAxis(displayedOp, transformOp)
         progress.snapTo(0f)
         progress.animateTo(
             targetValue = 0.5f,
@@ -176,6 +179,28 @@ fun FlipCardPhoto(
     val blurRadiusDp = (10f * veilAlpha).dp
     val dotSpacingPx = with(density) { 4.8.dp.toPx() }
 
+    val isFlipAnimating = p > 0.001f && p < 0.999f
+    val halfT = if (p < 0.5f) (p / 0.5f) else ((p - 0.5f) / 0.5f)
+    val axisKick = if (!isFlipAnimating) {
+        0f
+    } else if (p < 0.5f) {
+        sin(halfT * PI * 0.5).toFloat()
+    } else {
+        -cos(halfT * PI * 0.5).toFloat()
+    }
+    val axisRotY = when (activeMotionAxis) {
+        FlipAxisMotion.HORIZONTAL_FLIP -> 26f * axisKick
+        FlipAxisMotion.GENERIC -> 14f * axisKick
+        else -> 0f
+    }
+    val axisRotX = if (activeMotionAxis == FlipAxisMotion.VERTICAL_FLIP) -24f * axisKick else 0f
+    val axisRotZ = when (activeMotionAxis) {
+        FlipAxisMotion.ROTATE_CW -> 16f * axisKick
+        FlipAxisMotion.ROTATE_CCW -> -16f * axisKick
+        else -> 0f
+    }
+    val depthScale = 1f - 0.045f * veilAlpha
+
     val effectiveOp = if (peekOriginal) JpegTransformOp.NONE else displayedOp
     val showSplit = splitCompareEnabled && !peekOriginal && displayedOp != JpegTransformOp.NONE
 
@@ -185,6 +210,16 @@ fun FlipCardPhoto(
 
     BoxWithConstraints(
         modifier = modifier
+            .graphicsLayer {
+                if (isFlipAnimating) {
+                    cameraDistance = 14f * density.density
+                    rotationY = axisRotY
+                    rotationX = axisRotX
+                    rotationZ = axisRotZ
+                    scaleX = depthScale
+                    scaleY = depthScale
+                }
+            }
             .clip(shape)
             .then(
                 if ((zoomEnabled || allowPeekOriginal) && !showSplit) {
@@ -199,6 +234,7 @@ fun FlipCardPhoto(
                                 var panningZoomed = false
                                 var isPeeking = false
                                 val startZoom = zoomAnim.value
+                                var rawPinchZoom = startZoom
                                 val downPos = firstDown.position
                                 val slop = viewConfiguration.touchSlop
 
@@ -227,6 +263,7 @@ fun FlipCardPhoto(
                                         if (latestZoomEnabled) {
                                             if (!activeGesture) {
                                                 liveZoom = zoomAnim.value
+                                                rawPinchZoom = zoomAnim.value
                                                 livePan = Offset(panXAnim.value, panYAnim.value)
                                                 activeGesture = true
                                             }
@@ -236,9 +273,11 @@ fun FlipCardPhoto(
                                             val centroid = event.calculateCentroid(useCurrent = true)
                                             if (zoomDelta.isFinite() && zoomDelta > 0f) {
                                                 val oldZ = liveZoom
-                                                val nextZ = (oldZ * zoomDelta).coerceIn(1f, 5f)
-                                                val maxX = (size.width * (nextZ - 1f)) / 2f
-                                                val maxY = (size.height * (nextZ - 1f)) / 2f
+                                                rawPinchZoom = (rawPinchZoom * zoomDelta).coerceIn(0.45f, 7.5f)
+                                                val nextZ = MotionMath.applyElasticZoom(rawPinchZoom, 1f, 5f)
+                                                val panZ = nextZ.coerceIn(1f, 5f)
+                                                val maxX = (size.width * (panZ - 1f)) / 2f
+                                                val maxY = (size.height * (panZ - 1f)) / 2f
                                                 val center = Offset(size.width / 2f, size.height / 2f)
                                                 val cRel = if (centroid != Offset.Unspecified) centroid - center else Offset.Zero
                                                 val scaleFactor = if (oldZ > 0f) nextZ / oldZ else 1f
@@ -271,12 +310,13 @@ fun FlipCardPhoto(
                                                 panningZoomed = true
                                                 if (!activeGesture) {
                                                     liveZoom = zoomAnim.value
+                                                    rawPinchZoom = zoomAnim.value
                                                     livePan = Offset(panXAnim.value, panYAnim.value)
                                                     activeGesture = true
                                                 }
                                             }
                                             if (panningZoomed) {
-                                                val z = liveZoom
+                                                val z = liveZoom.coerceIn(1f, 5f)
                                                 val maxX = (size.width * (z - 1f)) / 2f
                                                 val maxY = (size.height * (z - 1f)) / 2f
                                                 livePan = Offset(
@@ -307,10 +347,20 @@ fun FlipCardPhoto(
                                         panXAnim.snapTo(finalPan.x)
                                         panYAnim.snapTo(finalPan.y)
                                         activeGesture = false
+                                        val elasticSpec = spring<Float>(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
                                         if (finalZoom < 1.04f) {
-                                            launch { zoomAnim.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
-                                            launch { panXAnim.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
-                                            launch { panYAnim.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow)) }
+                                            launch { zoomAnim.animateTo(1f, elasticSpec) }
+                                            launch { panXAnim.animateTo(0f, elasticSpec) }
+                                            launch { panYAnim.animateTo(0f, elasticSpec) }
+                                        } else if (finalZoom > 5f) {
+                                            val maxX = (size.width * 4f) / 2f
+                                            val maxY = (size.height * 4f) / 2f
+                                            launch { zoomAnim.animateTo(5f, elasticSpec) }
+                                            launch { panXAnim.animateTo(finalPan.x.coerceIn(-maxX, maxX), elasticSpec) }
+                                            launch { panYAnim.animateTo(finalPan.y.coerceIn(-maxY, maxY), elasticSpec) }
                                         }
                                     }
                                 }

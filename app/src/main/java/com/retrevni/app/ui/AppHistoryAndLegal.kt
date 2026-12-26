@@ -25,6 +25,17 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "4.5.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Shared-element photo zoom in Albums expanding from the exact grid tile and shrinking back on swipe-down or back"),
+                ChangeEntry(ChangeKind.ADDED, "Smooth Light and Dark theme crossfade when toggling appearance"),
+                ChangeEntry(ChangeKind.ADDED, "Vertical rolling odometer numbers for photo counts across Home, Albums, Recycle Bin, and Batch mode"),
+                ChangeEntry(ChangeKind.ADDED, "3D directional axis motion on Flip H, Flip V, and Rotate paired with the halftone dot sweep"),
+                ChangeEntry(ChangeKind.ADDED, "Sliding blue segmented pill between All and Favorites in Albums"),
+                ChangeEntry(ChangeKind.ADDED, "Elastic rubber-band resistance and spring rebound at pinch-to-zoom and grid column limits"),
+            )
+        ),
+        VersionChangelog(
             version = "4.2.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.CHANGED, "Fixed pinch-to-zoom across photo previews, editor, and photo grids for instant, smooth zooming"),

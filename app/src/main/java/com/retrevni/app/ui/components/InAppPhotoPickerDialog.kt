@@ -350,8 +350,8 @@ fun InAppPhotoPickerDialog(
                 val animatedGridScale by animateFloatAsState(
                     targetValue = livePinchFeedback,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessLow
+                        dampingRatio = Spring.DampingRatioLowBouncy,
+                        stiffness = Spring.StiffnessMediumLow
                     ),
                     label = "picker_grid_pinch_scale"
                 )

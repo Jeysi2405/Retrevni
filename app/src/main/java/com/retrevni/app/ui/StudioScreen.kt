@@ -115,6 +115,7 @@ import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.ThemeMode
+import com.retrevni.app.ui.components.AnimatedRollingCounter
 import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
@@ -604,11 +605,8 @@ private fun EmptyStudioHome(
                 HomeQuickTile(
                     icon = PhosphorIcons.Regular.Images,
                     label = "Albums",
-                    subtitle = if (albumCount > 0) {
-                        "$albumCount ${if (albumCount == 1) "Photo" else "Photos"}"
-                    } else {
-                        null
-                    },
+                    countValue = if (albumCount > 0) albumCount else null,
+                    countSuffix = if (albumCount == 1) " Photo" else " Photos",
                     showBadgeDot = hasTrashedPhotos,
                     delayMillis = 90,
                     onClick = onOpenAlbum,
@@ -641,7 +639,8 @@ private fun HomeQuickTile(
     delayMillis: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    subtitle: String? = null,
+    countValue: Int? = null,
+    countSuffix: String = "",
     showBadgeDot: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -705,10 +704,11 @@ private fun HomeQuickTile(
                 style = MaterialTheme.typography.titleSmall,
                 color = StudioColors.TextPrimary
             )
-            if (subtitle != null) {
+            if (countValue != null) {
                 Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = subtitle,
+                AnimatedRollingCounter(
+                    count = countValue,
+                    suffix = countSuffix,
                     style = MaterialTheme.typography.labelSmall,
                     color = StudioColors.TextSecondary,
                     fontSize = 11.sp
@@ -1672,20 +1672,27 @@ private fun BatchPhotoStudio(
             Spacer(modifier = Modifier.width(6.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${uiState.photos.size} Photos",
+                AnimatedRollingCounter(
+                    count = uiState.photos.size,
+                    suffix = " Photos",
                     style = MaterialTheme.typography.titleMedium,
                     color = StudioColors.TextPrimary
                 )
-                Text(
-                    text = if (multiInvertedMode) {
-                        "${uiState.selectedInvertedCount} / ${uiState.invertedCount} Selected"
-                    } else {
-                        "${uiState.invertedCount} Inverted"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioColors.TextSecondary
-                )
+                if (multiInvertedMode) {
+                    AnimatedRollingCounter(
+                        count = uiState.selectedInvertedCount,
+                        suffix = " / ${uiState.invertedCount} Selected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary
+                    )
+                } else {
+                    AnimatedRollingCounter(
+                        count = uiState.invertedCount,
+                        suffix = " Inverted",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary
+                    )
+                }
             }
 
             StudioOverflowMenu(
@@ -1731,8 +1738,9 @@ private fun BatchPhotoStudio(
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioColors.TextSecondary
                     )
-                    Text(
-                        text = "${progress.completed} / ${progress.total}",
+                    AnimatedRollingCounter(
+                        count = progress.completed,
+                        suffix = " / ${progress.total}",
                         style = MaterialTheme.typography.labelMedium,
                         color = StudioColors.AccentBlueSoft
                     )
