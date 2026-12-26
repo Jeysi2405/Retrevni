@@ -25,6 +25,14 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "3.7.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.REMOVED, "Dot background pattern on both Light Mode and Dark Mode across the app"),
+                ChangeEntry(ChangeKind.REMOVED, "Outlines on icons inside cards, tiles, and info sheets"),
+                ChangeEntry(ChangeKind.CHANGED, "Simplified headers, segmented Albums filter, and icon containers across the app for cleaner navigation"),
+            )
+        ),
+        VersionChangelog(
             version = "3.5.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.CHANGED, "Made the floating rounded navigation bar flat, simple, and clean without shadows or gradients"),

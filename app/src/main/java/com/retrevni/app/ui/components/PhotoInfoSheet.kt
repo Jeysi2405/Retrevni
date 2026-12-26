@@ -133,7 +133,7 @@ fun PhotoInfoSheetOverlay(
                             contentDescription = "Close",
                             iconSize = 18.dp,
                             buttonSize = 36.dp,
-                            outlined = true,
+                            outlined = false,
                             onClick = onDismiss
                         )
                     }
@@ -249,15 +249,14 @@ private fun InfoRow(
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(StudioColors.Surface)
-                .border(1.dp, StudioColors.Border, CircleShape),
+                .background(StudioColors.Surface),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = StudioColors.TextSecondary,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(17.dp)
             )
         }
         Spacer(modifier = Modifier.width(12.dp))

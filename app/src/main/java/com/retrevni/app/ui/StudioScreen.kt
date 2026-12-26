@@ -114,7 +114,6 @@ import com.retrevni.app.ui.components.AnimatedSaveButton
 import com.retrevni.app.ui.components.FlipCardPhoto
 import com.retrevni.app.ui.components.InAppPhotoPickerDialog
 import com.retrevni.app.ui.components.InteractiveIconButton
-import com.retrevni.app.ui.components.LightThemeDotBackground
 import com.retrevni.app.ui.components.LightningProgressBar
 import com.retrevni.app.ui.components.OutlinedThreeDotButton
 import com.retrevni.app.ui.components.PhotoInfoSheetOverlay
@@ -196,8 +195,6 @@ fun StudioScreen(
         color = StudioColors.Background
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            LightThemeDotBackground()
-
             AnimatedContent(
                 targetState = rootStage,
                 transitionSpec = {
@@ -465,7 +462,7 @@ private fun EmptyStudioHome(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 val themeInteraction = remember { MutableInteractionSource() }
                 val themePressed by themeInteraction.collectIsPressedAsState()
@@ -479,14 +476,12 @@ private fun EmptyStudioHome(
                 )
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(40.dp)
                         .graphicsLayer {
                             scaleX = themeScale
                             scaleY = themeScale
                         }
                         .clip(CircleShape)
-                        .background(StudioColors.Surface)
-                        .border(1.dp, StudioColors.Border, CircleShape)
                         .clickable(
                             interactionSource = themeInteraction,
                             indication = null,
@@ -513,8 +508,8 @@ private fun EmptyStudioHome(
                         Icon(
                             imageVector = if (dark) PhosphorIcons.Regular.Moon else PhosphorIcons.Regular.Sun,
                             contentDescription = if (dark) "Switch to Light Mode" else "Switch to Dark Mode",
-                            tint = StudioColors.TextPrimary,
-                            modifier = Modifier.size(18.dp)
+                            tint = StudioColors.TextSecondary,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -522,10 +517,10 @@ private fun EmptyStudioHome(
                 InteractiveIconButton(
                     icon = PhosphorIcons.Regular.GearSix,
                     contentDescription = "Settings",
-                    tint = StudioColors.TextPrimary,
-                    iconSize = 18.dp,
-                    buttonSize = 38.dp,
-                    outlined = true,
+                    tint = StudioColors.TextSecondary,
+                    iconSize = 21.dp,
+                    buttonSize = 40.dp,
+                    outlined = false,
                     rotateOnClickDegrees = 60f,
                     onClick = onOpenSettings
                 )
@@ -658,8 +653,7 @@ private fun HomeQuickTile(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(StudioColors.SurfaceElevated)
-                .border(1.dp, StudioColors.Border, CircleShape),
+                .background(StudioColors.SurfaceElevated),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -667,7 +661,7 @@ private fun HomeQuickTile(
                 contentDescription = label,
                 tint = StudioColors.TextPrimary,
                 modifier = Modifier
-                    .size(18.dp)
+                    .size(20.dp)
                     .graphicsLayer {
                         scaleX = iconScale
                         scaleY = iconScale
@@ -2041,8 +2035,6 @@ private fun InspectPhotoOverlay(
             .fillMaxSize()
             .background(StudioColors.Background)
     ) {
-        LightThemeDotBackground()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

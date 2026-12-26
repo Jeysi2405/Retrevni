@@ -151,8 +151,6 @@ fun InAppPhotoPickerDialog(
             .fillMaxSize()
             .background(StudioColors.Background)
     ) {
-        LightThemeDotBackground()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()

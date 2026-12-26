@@ -105,8 +105,6 @@ fun SettingsUpdateDialog(
             .fillMaxSize()
             .background(StudioColors.Background)
     ) {
-        LightThemeDotBackground()
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -397,15 +395,14 @@ private fun SettingsIconBadge(icon: ImageVector) {
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(StudioColors.SurfaceElevated)
-            .border(1.dp, StudioColors.Border, CircleShape),
+            .background(StudioColors.SurfaceElevated),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = StudioColors.TextPrimary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(17.dp)
         )
     }
 }

@@ -621,8 +621,7 @@ fun EmptyStateBadge(
             modifier = Modifier
                 .size(64.dp)
                 .clip(CircleShape)
-                .background(StudioColors.Surface)
-                .border(1.dp, StudioColors.Border, CircleShape),
+                .background(StudioColors.Surface),
             contentAlignment = Alignment.Center
         ) {
             Icon(

@@ -236,8 +236,6 @@ fun RetrevniAlbumOverlay(
             .fillMaxSize()
             .background(StudioColors.Background)
     ) {
-        LightThemeDotBackground()
-
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -427,7 +425,12 @@ fun RetrevniAlbumOverlay(
                                 )
 
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(StudioColors.Surface)
+                                        .border(1.dp, StudioColors.Border, CircleShape)
+                                        .padding(3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     AlbumFilterPill(
@@ -1029,10 +1032,6 @@ fun RetrevniAlbumOverlay(
                             .fillMaxSize()
                             .background(StudioColors.Background.copy(alpha = previewBgAlpha))
                     ) {
-                        if (dismissProgress < 0.05f) {
-                            LightThemeDotBackground()
-                        }
-
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1423,14 +1422,9 @@ private fun AlbumFilterPill(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val bg by animateColorAsState(
-        targetValue = if (selected) StudioColors.AccentBlue else StudioColors.Surface,
+        targetValue = if (selected) StudioColors.AccentBlue else Color.Transparent,
         animationSpec = tween(180),
         label = "album_filter_bg"
-    )
-    val border by animateColorAsState(
-        targetValue = if (selected) StudioColors.AccentBlue else StudioColors.Border,
-        animationSpec = tween(180),
-        label = "album_filter_border"
     )
     val fg by animateColorAsState(
         targetValue = if (selected) Color.White else StudioColors.TextSecondary,
@@ -1441,10 +1435,9 @@ private fun AlbumFilterPill(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .springPressScale(interactionSource, pressedScale = 0.90f)
+            .springPressScale(interactionSource, pressedScale = 0.92f)
             .clip(CircleShape)
             .background(bg)
-            .border(1.dp, border, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
