@@ -2,15 +2,9 @@ package com.retrevni.app.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -20,7 +14,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,17 +34,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -71,25 +58,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.adamglin.PhosphorIcons
-import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
-import com.adamglin.phosphoricons.fill.CheckCircle
-import com.adamglin.phosphoricons.fill.DownloadSimple
-import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.ClockCounterClockwise
 import com.adamglin.phosphoricons.regular.FileText
 import com.adamglin.phosphoricons.regular.Folder
-import com.retrevni.app.storage.ThemeMode
 import com.retrevni.app.storage.UserPreferences
 import com.retrevni.app.ui.AppHistoryAndLegal
 import com.retrevni.app.ui.ChangeKind
 import com.retrevni.app.ui.LegalDocument
-import com.retrevni.app.ui.UpdateUiState
 import com.retrevni.app.ui.theme.StudioColors
-import java.io.File
-import java.util.Locale
 
 private sealed interface SettingsSubPage {
     data object Root : SettingsSubPage
@@ -101,24 +80,19 @@ private sealed interface SettingsSubPage {
 fun SettingsUpdateDialog(
     currentVersion: String,
     preferences: UserPreferences,
-    updateState: UpdateUiState,
-    onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleStripExif: (Boolean) -> Unit,
     onChooseOutputFolder: () -> Unit,
     onResetOutputFolder: () -> Unit,
-    onCheckUpdates: () -> Unit,
-    onDownloadAndInstall: () -> Unit,
-    onInstallDownloaded: (File) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var subPage by remember { mutableStateOf<SettingsSubPage>(SettingsSubPage.Root) }
-    val isDownloading = updateState is UpdateUiState.Downloading
     val subPageEase = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
 
     BackHandler {
-        when {
-            subPage != SettingsSubPage.Root -> subPage = SettingsSubPage.Root
-            !isDownloading -> onDismiss()
+        if (subPage != SettingsSubPage.Root) {
+            subPage = SettingsSubPage.Root
+        } else {
+            onDismiss()
         }
     }
 
@@ -161,7 +135,7 @@ fun SettingsUpdateDialog(
                         SettingsSubPage.Root -> {
                             SettingsTopBar(
                                 title = "Settings",
-                                backEnabled = !isDownloading,
+                                backEnabled = true,
                                 onBack = onDismiss
                             )
 
@@ -173,61 +147,7 @@ fun SettingsUpdateDialog(
                                     .padding(horizontal = 20.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                // Section 1: Appearance (System / Light / Dark)
-                                SettingsSectionCard {
-                                    Text(
-                                        text = "Appearance",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = StudioColors.TextPrimary
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(CircleShape)
-                                            .background(StudioColors.SurfaceElevated)
-                                            .border(1.dp, StudioColors.Border, CircleShape)
-                                            .padding(4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        ThemeMode.entries.forEach { mode ->
-                                            val selected = preferences.themeMode == mode
-                                            val modeInteraction = remember { MutableInteractionSource() }
-                                            val pillBg by animateColorAsState(
-                                                targetValue = if (selected) StudioColors.AccentBlue else Color.Transparent,
-                                                animationSpec = tween(220),
-                                                label = "theme_pill_bg"
-                                            )
-                                            val pillFg by animateColorAsState(
-                                                targetValue = if (selected) Color.White else StudioColors.TextSecondary,
-                                                animationSpec = tween(200),
-                                                label = "theme_pill_fg"
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .springPressScale(modeInteraction, pressedScale = 0.91f)
-                                                    .clip(CircleShape)
-                                                    .background(pillBg)
-                                                    .clickable(
-                                                        interactionSource = modeInteraction,
-                                                        indication = null,
-                                                        onClick = { onSelectThemeMode(mode) }
-                                                    )
-                                                    .padding(vertical = 10.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = mode.label,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    color = pillFg
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Section 2: Output (Strip EXIF + Choose Output Folder)
+                                // Section 1: Output (Strip EXIF + Choose Output Folder)
                                 SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
                                     Row(
                                         modifier = Modifier
@@ -290,52 +210,7 @@ fun SettingsUpdateDialog(
                                     }
                                 }
 
-                                // Section 3: App Updates
-                                SettingsSectionCard {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "App Updates",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = StudioColors.TextPrimary
-                                        )
-
-                                        UpdateStatusBadge(updateState = updateState)
-                                    }
-
-                                    when (updateState) {
-                                        is UpdateUiState.UpdateAvailable -> {
-                                            if (updateState.release.releaseNotes.isNotBlank()) {
-                                                Spacer(modifier = Modifier.height(12.dp))
-                                                Text(
-                                                    text = updateState.release.releaseNotes,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = StudioColors.TextSecondary
-                                                )
-                                            }
-                                        }
-                                        is UpdateUiState.Downloading -> {
-                                            Spacer(modifier = Modifier.height(16.dp))
-                                            LightningProgressBar(progress = updateState.progress)
-                                        }
-                                        else -> Unit
-                                    }
-
-                                    if (updateState !is UpdateUiState.Downloading) {
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        UpdateActionButton(
-                                            updateState = updateState,
-                                            onCheckUpdates = onCheckUpdates,
-                                            onDownloadAndInstall = onDownloadAndInstall,
-                                            onInstallDownloaded = onInstallDownloaded
-                                        )
-                                    }
-                                }
-
-                                // Section 4: Changelog
+                                // Section 2: Changelog
                                 SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)) {
                                     SettingsNavigationRow(
                                         title = "Changelog",
@@ -352,7 +227,7 @@ fun SettingsUpdateDialog(
                                     )
                                 }
 
-                                // Section 5: Legal
+                                // Section 3: Legal
                                 SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)) {
                                     AppHistoryAndLegal.legalDocuments.forEachIndexed { index, doc ->
                                         SettingsNavigationRow(
@@ -533,217 +408,6 @@ private fun SettingsSectionCard(
 }
 
 @Composable
-private fun UpdateStatusBadge(updateState: UpdateUiState) {
-    when (updateState) {
-        UpdateUiState.Idle -> Unit
-
-        UpdateUiState.Checking -> {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(
-                    color = StudioColors.TextPrimary,
-                    strokeWidth = 1.8.dp,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Checking",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioColors.TextSecondary
-                )
-            }
-        }
-
-        is UpdateUiState.UpToDate -> {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = PhosphorIcons.Fill.CheckCircle,
-                    contentDescription = null,
-                    tint = StudioColors.AccentBlueSoft,
-                    modifier = Modifier.size(15.dp)
-                )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = "Up to date",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StudioColors.AccentBlueSoft
-                )
-            }
-        }
-
-        is UpdateUiState.UpdateAvailable -> {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (updateState.release.apkSizeBytes > 0L) {
-                    Text(
-                        text = formatMb(updateState.release.apkSizeBytes),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StudioColors.TextSecondary
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(StudioColors.AccentBlue.copy(alpha = 0.16f))
-                        .border(1.dp, StudioColors.AccentBlueSoft.copy(alpha = 0.45f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "v${updateState.release.versionName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = StudioColors.AccentBlueSoft,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        is UpdateUiState.Downloading -> {
-            val percent = (updateState.progress * 100).toInt().coerceIn(0, 100)
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.labelMedium,
-                color = StudioColors.AccentBlueSoft
-            )
-        }
-
-        is UpdateUiState.ReadyToInstall -> {
-            Text(
-                text = "Ready",
-                style = MaterialTheme.typography.labelMedium,
-                color = StudioColors.AccentBlueSoft
-            )
-        }
-
-        is UpdateUiState.Error -> {
-            Text(
-                text = updateState.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioColors.Danger
-            )
-        }
-    }
-}
-
-@Composable
-private fun UpdateActionButton(
-    updateState: UpdateUiState,
-    onCheckUpdates: () -> Unit,
-    onDownloadAndInstall: () -> Unit,
-    onInstallDownloaded: (File) -> Unit,
-) {
-    val actionInteraction = remember { MutableInteractionSource() }
-    val spinTransition = rememberInfiniteTransition(label = "checking_spin")
-    val checkingSpin by spinTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "checking_spin_deg"
-    )
-
-    when (updateState) {
-        UpdateUiState.Idle, UpdateUiState.Checking -> {
-            val isChecking = updateState is UpdateUiState.Checking
-            Button(
-                onClick = onCheckUpdates,
-                interactionSource = actionInteraction,
-                enabled = !isChecking,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.PrimaryButtonBg,
-                    contentColor = StudioColors.PrimaryButtonFg
-                ),
-                contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .springPressScale(actionInteraction, enabled = !isChecking, pressedScale = 0.93f)
-            ) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.ArrowClockwise,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(17.dp)
-                        .graphicsLayer {
-                            rotationZ = if (isChecking) checkingSpin else 0f
-                        }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Check for Updates", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-
-        is UpdateUiState.UpToDate, is UpdateUiState.Error -> {
-            OutlinedButton(
-                onClick = onCheckUpdates,
-                interactionSource = actionInteraction,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, StudioColors.Border),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = StudioColors.TextPrimary
-                ),
-                contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .springPressScale(actionInteraction, pressedScale = 0.93f)
-            ) {
-                Icon(PhosphorIcons.Regular.ArrowClockwise, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Check for Updates", style = MaterialTheme.typography.titleSmall)
-            }
-        }
-
-        is UpdateUiState.UpdateAvailable -> {
-            Button(
-                onClick = onDownloadAndInstall,
-                interactionSource = actionInteraction,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.AccentBlue,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .springPressScale(actionInteraction, pressedScale = 0.93f)
-            ) {
-                Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Update to v${updateState.release.versionName}",
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-        }
-
-        is UpdateUiState.ReadyToInstall -> {
-            Button(
-                onClick = { onInstallDownloaded(updateState.apkFile) },
-                interactionSource = actionInteraction,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.AccentBlue,
-                    contentColor = Color.White
-                ),
-                contentPadding = PaddingValues(vertical = 13.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .springPressScale(actionInteraction, pressedScale = 0.93f)
-            ) {
-                Icon(PhosphorIcons.Fill.DownloadSimple, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Install", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-
-        is UpdateUiState.Downloading -> Unit
-    }
-}
-
-@Composable
 private fun SettingsNavigationRow(
     title: String,
     trailingValue: String?,
@@ -804,9 +468,4 @@ private fun SettingsNavigationRow(
                 }
         )
     }
-}
-
-private fun formatMb(bytes: Long): String {
-    val mb = bytes.toDouble() / (1024.0 * 1024.0)
-    return String.format(Locale.US, "%.2f MB", mb)
 }

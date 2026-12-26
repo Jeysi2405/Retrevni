@@ -639,14 +639,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSettings() {
         _uiState.update { it.copy(isSettingsOpen = true) }
-        val current = _uiState.value.updateState
-        if (current is UpdateUiState.Idle || current is UpdateUiState.Error) {
-            checkForUpdates()
-        }
     }
 
     fun closeSettings() {
-        if (_uiState.value.updateState is UpdateUiState.Downloading) return
         _uiState.update { it.copy(isSettingsOpen = false) }
     }
 

@@ -25,6 +25,14 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "2.7.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.CHANGED, "Moved the light and dark mode toggle beside Settings on the main screen with simple sun and moon icons"),
+                ChangeEntry(ChangeKind.CHANGED, "Moved Check for Updates to the very bottom middle of the main screen as a simple download icon and label"),
+                ChangeEntry(ChangeKind.REMOVED, "Appearance and App Updates sections from Settings"),
+            )
+        ),
+        VersionChangelog(
             version = "2.5.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.CHANGED, "Made the floating navigation bar solid opaque across the app"),

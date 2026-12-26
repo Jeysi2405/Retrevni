@@ -90,12 +90,15 @@ import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.ArrowsOutSimple
 import com.adamglin.phosphoricons.regular.DotsThreeVertical
+import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.FlipHorizontal
 import com.adamglin.phosphoricons.regular.FlipVertical
 import com.adamglin.phosphoricons.regular.GearSix
 import com.adamglin.phosphoricons.regular.Images
+import com.adamglin.phosphoricons.regular.Moon
 import com.adamglin.phosphoricons.regular.Plus
 import com.adamglin.phosphoricons.regular.SplitHorizontal
+import com.adamglin.phosphoricons.regular.Sun
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.storage.DevicePhoto
@@ -112,6 +115,7 @@ import com.retrevni.app.ui.components.SaveConfettiOverlay
 import com.retrevni.app.ui.components.SettingsUpdateDialog
 import com.retrevni.app.ui.components.springPressScale
 import com.retrevni.app.ui.components.staggeredPopEntrance
+import com.retrevni.app.ui.theme.LocalStudioColors
 import com.retrevni.app.ui.theme.StudioColors
 import java.io.File
 
@@ -210,9 +214,14 @@ fun StudioScreen(
                 when (stage) {
                     RootStage.HOME -> {
                         EmptyStudioHome(
+                            updateState = uiState.updateState,
+                            onSelectThemeMode = onSelectThemeMode,
                             onPickPhotos = onPickPhotos,
                             onOpenAlbum = onOpenAlbum,
-                            onOpenSettings = onOpenSettings
+                            onOpenSettings = onOpenSettings,
+                            onCheckUpdates = onCheckUpdates,
+                            onDownloadUpdate = onDownloadUpdate,
+                            onInstallApk = onInstallApk
                         )
                     }
                     RootStage.SINGLE -> {
@@ -371,14 +380,9 @@ fun StudioScreen(
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
                     preferences = uiState.preferences,
-                    updateState = uiState.updateState,
-                    onSelectThemeMode = onSelectThemeMode,
                     onToggleStripExif = onToggleStripExif,
                     onChooseOutputFolder = onChooseOutputFolder,
                     onResetOutputFolder = onResetOutputFolder,
-                    onCheckUpdates = onCheckUpdates,
-                    onDownloadAndInstall = onDownloadUpdate,
-                    onInstallDownloaded = onInstallApk,
                     onDismiss = onCloseSettings
                 )
             }
@@ -390,10 +394,18 @@ fun StudioScreen(
 
 @Composable
 private fun EmptyStudioHome(
+    updateState: UpdateUiState,
+    onSelectThemeMode: (ThemeMode) -> Unit,
     onPickPhotos: () -> Unit,
     onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallApk: (File) -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
+    val isDark = LocalStudioColors.current.isDark
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -417,13 +429,68 @@ private fun EmptyStudioHome(
                 fontSize = 20.sp,
                 modifier = Modifier.staggeredPopEntrance(delayMillis = 0, slideOffsetPx = 14f)
             )
-            InteractiveIconButton(
-                icon = PhosphorIcons.Regular.GearSix,
-                contentDescription = "Settings",
-                tint = StudioColors.TextSecondary,
-                rotateOnClickDegrees = 60f,
-                onClick = onOpenSettings
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                val themeInteraction = remember { MutableInteractionSource() }
+                val themePressed by themeInteraction.collectIsPressedAsState()
+                val themeScale by animateFloatAsState(
+                    targetValue = if (themePressed) 0.84f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "home_theme_scale"
+                )
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .graphicsLayer {
+                            scaleX = themeScale
+                            scaleY = themeScale
+                        }
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = themeInteraction,
+                            indication = null,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectThemeMode(if (isDark) ThemeMode.LIGHT else ThemeMode.DARK)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AnimatedContent(
+                        targetState = isDark,
+                        transitionSpec = {
+                            (fadeIn(tween(200)) + scaleIn(
+                                initialScale = 0.6f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )).togetherWith(fadeOut(tween(150)) + scaleOut(targetScale = 0.6f))
+                        },
+                        label = "home_theme_toggle_icon"
+                    ) { dark ->
+                        Icon(
+                            imageVector = if (dark) PhosphorIcons.Regular.Moon else PhosphorIcons.Regular.Sun,
+                            contentDescription = if (dark) "Switch to Light Mode" else "Switch to Dark Mode",
+                            tint = StudioColors.TextSecondary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+
+                InteractiveIconButton(
+                    icon = PhosphorIcons.Regular.GearSix,
+                    contentDescription = "Settings",
+                    tint = StudioColors.TextSecondary,
+                    rotateOnClickDegrees = 60f,
+                    onClick = onOpenSettings
+                )
+            }
         }
 
         Column(
@@ -521,7 +588,125 @@ private fun EmptyStudioHome(
             }
         }
 
-        Spacer(modifier = Modifier.height(40.dp))
+        HomeBottomUpdateButton(
+            updateState = updateState,
+            onCheckUpdates = onCheckUpdates,
+            onDownloadUpdate = onDownloadUpdate,
+            onInstallApk = onInstallApk,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun HomeBottomUpdateButton(
+    updateState: UpdateUiState,
+    onCheckUpdates: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onInstallApk: (File) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(
+        targetValue = if (isPressed) 1.18f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "home_update_icon_scale"
+    )
+
+    if (updateState is UpdateUiState.Downloading) {
+        val percent = (updateState.progress * 100).toInt().coerceIn(0, 100)
+        Column(
+            modifier = modifier.fillMaxWidth(0.76f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            LightningProgressBar(progress = updateState.progress)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = PhosphorIcons.Regular.DownloadSimple,
+                    contentDescription = null,
+                    tint = StudioColors.AccentBlueSoft,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Downloading $percent%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioColors.AccentBlueSoft
+                )
+            }
+        }
+        return
+    }
+
+    val isChecking = updateState is UpdateUiState.Checking
+    val label = when (updateState) {
+        UpdateUiState.Idle -> "Check for Updates"
+        UpdateUiState.Checking -> "Checking..."
+        is UpdateUiState.UpToDate -> "Up to date"
+        is UpdateUiState.UpdateAvailable -> "Update v${updateState.release.versionName}"
+        is UpdateUiState.ReadyToInstall -> "Install v${updateState.release.versionName}"
+        is UpdateUiState.Error -> updateState.message
+        is UpdateUiState.Downloading -> ""
+    }
+    val tint = when (updateState) {
+        is UpdateUiState.UpdateAvailable, is UpdateUiState.ReadyToInstall -> StudioColors.AccentBlueSoft
+        is UpdateUiState.Error -> StudioColors.Danger
+        else -> StudioColors.TextSecondary
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier
+            .springPressScale(interactionSource, enabled = !isChecking, pressedScale = 0.92f)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = !isChecking,
+                onClick = {
+                    when (updateState) {
+                        is UpdateUiState.UpdateAvailable -> onDownloadUpdate()
+                        is UpdateUiState.ReadyToInstall -> onInstallApk(updateState.apkFile)
+                        else -> onCheckUpdates()
+                    }
+                }
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        if (isChecking) {
+            CircularProgressIndicator(
+                color = StudioColors.TextSecondary,
+                strokeWidth = 1.8.dp,
+                modifier = Modifier.size(15.dp)
+            )
+        } else {
+            Icon(
+                imageVector = PhosphorIcons.Regular.DownloadSimple,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier
+                    .size(17.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = tint
+        )
     }
 }
 
