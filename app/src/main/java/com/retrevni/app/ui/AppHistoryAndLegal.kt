@@ -25,6 +25,14 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "3.5.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.CHANGED, "Made the floating rounded navigation bar flat, simple, and clean without shadows or gradients"),
+                ChangeEntry(ChangeKind.CHANGED, "Redesigned the Home screen with outlined top icons, a flat Select Photos button, and clean Albums and Camera tiles"),
+                ChangeEntry(ChangeKind.CHANGED, "Redesigned Settings with clear Output and About section groups, consistent icon badges, and full-row tap targets"),
+            )
+        ),
+        VersionChangelog(
             version = "3.3.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Date section headers (Today, Yesterday, Month) and draggable fast scroller in Select Photos and Albums"),

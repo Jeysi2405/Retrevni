@@ -465,12 +465,12 @@ private fun EmptyStudioHome(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val themeInteraction = remember { MutableInteractionSource() }
                 val themePressed by themeInteraction.collectIsPressedAsState()
                 val themeScale by animateFloatAsState(
-                    targetValue = if (themePressed) 0.84f else 1f,
+                    targetValue = if (themePressed) 0.86f else 1f,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioMediumBouncy,
                         stiffness = Spring.StiffnessMedium
@@ -479,12 +479,14 @@ private fun EmptyStudioHome(
                 )
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(38.dp)
                         .graphicsLayer {
                             scaleX = themeScale
                             scaleY = themeScale
                         }
                         .clip(CircleShape)
+                        .background(StudioColors.Surface)
+                        .border(1.dp, StudioColors.Border, CircleShape)
                         .clickable(
                             interactionSource = themeInteraction,
                             indication = null,
@@ -498,21 +500,21 @@ private fun EmptyStudioHome(
                     AnimatedContent(
                         targetState = isDark,
                         transitionSpec = {
-                            (fadeIn(tween(200)) + scaleIn(
-                                initialScale = 0.6f,
+                            (fadeIn(tween(180)) + scaleIn(
+                                initialScale = 0.65f,
                                 animationSpec = spring(
                                     dampingRatio = Spring.DampingRatioMediumBouncy,
                                     stiffness = Spring.StiffnessMedium
                                 )
-                            )).togetherWith(fadeOut(tween(150)) + scaleOut(targetScale = 0.6f))
+                            )).togetherWith(fadeOut(tween(130)) + scaleOut(targetScale = 0.65f))
                         },
                         label = "home_theme_toggle_icon"
                     ) { dark ->
                         Icon(
                             imageVector = if (dark) PhosphorIcons.Regular.Moon else PhosphorIcons.Regular.Sun,
                             contentDescription = if (dark) "Switch to Light Mode" else "Switch to Dark Mode",
-                            tint = StudioColors.TextSecondary,
-                            modifier = Modifier.size(21.dp)
+                            tint = StudioColors.TextPrimary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -520,7 +522,10 @@ private fun EmptyStudioHome(
                 InteractiveIconButton(
                     icon = PhosphorIcons.Regular.GearSix,
                     contentDescription = "Settings",
-                    tint = StudioColors.TextSecondary,
+                    tint = StudioColors.TextPrimary,
+                    iconSize = 18.dp,
+                    buttonSize = 38.dp,
+                    outlined = true,
                     rotateOnClickDegrees = 60f,
                     onClick = onOpenSettings
                 )
@@ -529,14 +534,13 @@ private fun EmptyStudioHome(
 
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             val pickInteraction = remember { MutableInteractionSource() }
             val pickPressed by pickInteraction.collectIsPressedAsState()
             val pickIconScale by animateFloatAsState(
-                targetValue = if (pickPressed) 1.18f else 1f,
+                targetValue = if (pickPressed) 1.15f else 1f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
                     stiffness = Spring.StiffnessMedium
@@ -548,16 +552,20 @@ private fun EmptyStudioHome(
                 onClick = onPickPhotos,
                 interactionSource = pickInteraction,
                 shape = CircleShape,
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 0.dp,
+                    pressedElevation = 0.dp
+                ),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = StudioColors.PrimaryButtonBg,
                     contentColor = StudioColors.PrimaryButtonFg
                 ),
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .staggeredPopEntrance(delayMillis = 40, slideOffsetPx = 28f)
-                    .springPressScale(pickInteraction, pressedScale = 0.93f)
+                    .height(58.dp)
+                    .staggeredPopEntrance(delayMillis = 40, slideOffsetPx = 22f)
+                    .springPressScale(pickInteraction, pressedScale = 0.94f)
             ) {
                 Icon(
                     imageVector = PhosphorIcons.Fill.Images,
@@ -582,95 +590,20 @@ private fun EmptyStudioHome(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val albumInteraction = remember { MutableInteractionSource() }
-                val albumPressed by albumInteraction.collectIsPressedAsState()
-                val albumIconScale by animateFloatAsState(
-                    targetValue = if (albumPressed) 1.18f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "home_album_icon_scale"
-                )
-
-                OutlinedButton(
+                HomeQuickTile(
+                    icon = PhosphorIcons.Regular.Images,
+                    label = "Albums",
+                    delayMillis = 90,
                     onClick = onOpenAlbum,
-                    interactionSource = albumInteraction,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, StudioColors.Border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = StudioColors.Surface,
-                        contentColor = StudioColors.TextPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .staggeredPopEntrance(delayMillis = 100, slideOffsetPx = 28f)
-                        .springPressScale(albumInteraction, pressedScale = 0.93f)
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Regular.Images,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(19.dp)
-                            .graphicsLayer {
-                                scaleX = albumIconScale
-                                scaleY = albumIconScale
-                            }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Album",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 15.sp
-                    )
-                }
-
-                val cameraInteraction = remember { MutableInteractionSource() }
-                val cameraPressed by cameraInteraction.collectIsPressedAsState()
-                val cameraIconScale by animateFloatAsState(
-                    targetValue = if (cameraPressed) 1.18f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    ),
-                    label = "home_camera_icon_scale"
+                    modifier = Modifier.weight(1f)
                 )
-
-                OutlinedButton(
+                HomeQuickTile(
+                    icon = PhosphorIcons.Regular.Camera,
+                    label = "Camera",
+                    delayMillis = 140,
                     onClick = onCaptureCamera,
-                    interactionSource = cameraInteraction,
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, StudioColors.Border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = StudioColors.Surface,
-                        contentColor = StudioColors.TextPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                        .staggeredPopEntrance(delayMillis = 150, slideOffsetPx = 28f)
-                        .springPressScale(cameraInteraction, pressedScale = 0.93f)
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Regular.Camera,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(19.dp)
-                            .graphicsLayer {
-                                scaleX = cameraIconScale
-                                scaleY = cameraIconScale
-                            }
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Camera",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontSize = 15.sp
-                    )
-                }
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -680,6 +613,72 @@ private fun EmptyStudioHome(
             onDownloadUpdate = onDownloadUpdate,
             onInstallApk = onInstallApk,
             modifier = Modifier.padding(bottom = 16.dp)
+        )
+    }
+}
+
+@Composable
+private fun HomeQuickTile(
+    icon: ImageVector,
+    label: String,
+    delayMillis: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val iconScale by animateFloatAsState(
+        targetValue = if (isPressed) 1.15f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "home_tile_icon_scale"
+    )
+    val tileShape = RoundedCornerShape(22.dp)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(92.dp)
+            .staggeredPopEntrance(delayMillis = delayMillis, slideOffsetPx = 22f)
+            .springPressScale(interactionSource, pressedScale = 0.94f)
+            .clip(tileShape)
+            .background(StudioColors.Surface)
+            .border(1.dp, StudioColors.Border, tileShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(StudioColors.SurfaceElevated)
+                .border(1.dp, StudioColors.Border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = StudioColors.TextPrimary,
+                modifier = Modifier
+                    .size(18.dp)
+                    .graphicsLayer {
+                        scaleX = iconScale
+                        scaleY = iconScale
+                    }
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = StudioColors.TextPrimary
         )
     }
 }

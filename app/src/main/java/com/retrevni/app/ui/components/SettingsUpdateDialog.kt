@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -42,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,8 +63,10 @@ import com.adamglin.phosphoricons.Regular
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.CaretRight
 import com.adamglin.phosphoricons.regular.ClockCounterClockwise
+import com.adamglin.phosphoricons.regular.EyeSlash
 import com.adamglin.phosphoricons.regular.FileText
 import com.adamglin.phosphoricons.regular.Folder
+import com.adamglin.phosphoricons.regular.Trash
 import com.retrevni.app.storage.UserPreferences
 import com.retrevni.app.ui.AppHistoryAndLegal
 import com.retrevni.app.ui.ChangeKind
@@ -145,156 +148,97 @@ fun SettingsUpdateDialog(
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(20.dp)
                             ) {
-                                // Section 1: Output (Strip EXIF + Choose Output Folder)
-                                SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp)) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Strip EXIF Metadata",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = StudioColors.TextPrimary
-                                        )
-                                        Switch(
-                                            checked = preferences.stripExifMetadata,
-                                            onCheckedChange = onToggleStripExif,
-                                            colors = SwitchDefaults.colors(
-                                                checkedThumbColor = Color.White,
-                                                checkedTrackColor = StudioColors.AccentBlue,
-                                                uncheckedThumbColor = StudioColors.TextSecondary,
-                                                uncheckedTrackColor = StudioColors.SurfaceElevated,
-                                                uncheckedBorderColor = StudioColors.Border
-                                            )
-                                        )
-                                    }
-
-                                    HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = "Auto-Delete Original",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            color = StudioColors.TextPrimary
-                                        )
-                                        Switch(
-                                            checked = preferences.autoDeleteOriginal,
-                                            onCheckedChange = onToggleAutoDeleteOriginal,
-                                            colors = SwitchDefaults.colors(
-                                                checkedThumbColor = Color.White,
-                                                checkedTrackColor = StudioColors.AccentBlue,
-                                                uncheckedThumbColor = StudioColors.TextSecondary,
-                                                uncheckedTrackColor = StudioColors.SurfaceElevated,
-                                                uncheckedBorderColor = StudioColors.Border
-                                            )
-                                        )
-                                    }
-
-                                    HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
-
-                                    SettingsNavigationRow(
-                                        title = "Output Folder",
-                                        trailingValue = preferences.outputFolderDisplayName,
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = PhosphorIcons.Regular.Folder,
-                                                contentDescription = null,
-                                                tint = StudioColors.TextPrimary,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        },
-                                        onClick = onChooseOutputFolder
-                                    )
-
-                                    if (preferences.outputTreeUri != null) {
-                                        HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.End
-                                        ) {
-                                            TextButton(onClick = onResetOutputFolder) {
-                                                Text(
-                                                    text = "Reset to Pictures/Retrevni",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = StudioColors.AccentBlueSoft
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Section 2: Changelog
-                                SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)) {
-                                    SettingsNavigationRow(
-                                        title = "Changelog",
-                                        trailingValue = null,
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = PhosphorIcons.Regular.ClockCounterClockwise,
-                                                contentDescription = null,
-                                                tint = StudioColors.TextPrimary,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        },
-                                        onClick = { subPage = SettingsSubPage.Changelog }
-                                    )
-                                }
-
-                                // Section 3: Legal
-                                SettingsSectionCard(contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp)) {
-                                    AppHistoryAndLegal.legalDocuments.forEachIndexed { index, doc ->
+                                // Group 1: Output
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SettingsSectionHeader(label = "OUTPUT")
+                                    SettingsSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
                                         SettingsNavigationRow(
-                                            title = doc.title,
-                                            trailingValue = null,
-                                            leadingIcon = {
-                                                Icon(
-                                                    imageVector = PhosphorIcons.Regular.FileText,
-                                                    contentDescription = null,
-                                                    tint = StudioColors.TextPrimary,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
+                                            icon = PhosphorIcons.Regular.Folder,
+                                            title = "Output Folder",
+                                            subtitle = preferences.outputFolderDisplayName,
+                                            trailingAction = if (preferences.outputTreeUri != null) {
+                                                {
+                                                    Text(
+                                                        text = "Reset",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = StudioColors.AccentBlueSoft,
+                                                        modifier = Modifier
+                                                            .clip(CircleShape)
+                                                            .background(StudioColors.AccentBlue.copy(alpha = 0.12f))
+                                                            .clickable(onClick = onResetOutputFolder)
+                                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                                    )
+                                                }
+                                            } else {
+                                                null
                                             },
-                                            onClick = { subPage = SettingsSubPage.Legal(doc) }
+                                            onClick = onChooseOutputFolder
                                         )
-                                        if (index < AppHistoryAndLegal.legalDocuments.lastIndex) {
+
+                                        HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
+
+                                        SettingsToggleRow(
+                                            icon = PhosphorIcons.Regular.EyeSlash,
+                                            title = "Strip EXIF Metadata",
+                                            checked = preferences.stripExifMetadata,
+                                            onCheckedChange = onToggleStripExif
+                                        )
+
+                                        HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
+
+                                        SettingsToggleRow(
+                                            icon = PhosphorIcons.Regular.Trash,
+                                            title = "Auto-Delete Original",
+                                            checked = preferences.autoDeleteOriginal,
+                                            onCheckedChange = onToggleAutoDeleteOriginal
+                                        )
+                                    }
+                                }
+
+                                // Group 2: About (Changelog & Legal unified)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SettingsSectionHeader(label = "ABOUT")
+                                    SettingsSectionCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                                        SettingsNavigationRow(
+                                            icon = PhosphorIcons.Regular.ClockCounterClockwise,
+                                            title = "Changelog",
+                                            subtitle = null,
+                                            onClick = { subPage = SettingsSubPage.Changelog }
+                                        )
+
+                                        AppHistoryAndLegal.legalDocuments.forEach { doc ->
                                             HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
+                                            SettingsNavigationRow(
+                                                icon = PhosphorIcons.Regular.FileText,
+                                                title = doc.title,
+                                                subtitle = null,
+                                                onClick = { subPage = SettingsSubPage.Legal(doc) }
+                                            )
                                         }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
 
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = "Retrevni",
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = StudioColors.TextPrimary
                                     )
-                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
-                                        text = "Version $currentVersion",
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = " · v$currentVersion",
+                                        style = MaterialTheme.typography.labelMedium,
                                         color = StudioColors.TextSecondary
                                     )
                                 }
@@ -314,7 +258,7 @@ fun SettingsUpdateDialog(
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 20.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 AppHistoryAndLegal.fullChangelog.forEach { release ->
                                     SettingsSectionCard {
@@ -419,11 +363,22 @@ private fun SettingsTopBar(
 }
 
 @Composable
+private fun SettingsSectionHeader(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = StudioColors.TextSecondary,
+        letterSpacing = 1.sp,
+        modifier = Modifier.padding(start = 6.dp)
+    )
+}
+
+@Composable
 private fun SettingsSectionCard(
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(18.dp)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -437,16 +392,73 @@ private fun SettingsSectionCard(
 }
 
 @Composable
-private fun SettingsNavigationRow(
+private fun SettingsIconBadge(icon: ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(StudioColors.SurfaceElevated)
+            .border(1.dp, StudioColors.Border, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = StudioColors.TextPrimary,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
     title: String,
-    trailingValue: String?,
-    leadingIcon: @Composable () -> Unit,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsIconBadge(icon = icon)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Medium,
+            color = StudioColors.TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = StudioColors.AccentBlue,
+                uncheckedThumbColor = StudioColors.TextSecondary,
+                uncheckedTrackColor = StudioColors.SurfaceElevated,
+                uncheckedBorderColor = StudioColors.Border
+            )
+        )
+    }
+}
+
+@Composable
+private fun SettingsNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String?,
     onClick: () -> Unit,
+    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val rowInteraction = remember { MutableInteractionSource() }
     val isPressed by rowInteraction.collectIsPressedAsState()
     val caretShift by animateFloatAsState(
-        targetValue = if (isPressed) 8f else 0f,
+        targetValue = if (isPressed) 6f else 0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -457,35 +469,40 @@ private fun SettingsNavigationRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .springPressScale(rowInteraction, pressedScale = 0.965f)
+            .springPressScale(rowInteraction, pressedScale = 0.97f)
             .clickable(
                 interactionSource = rowInteraction,
                 indication = null,
                 onClick = onClick
             )
-            .padding(vertical = 14.dp),
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        leadingIcon()
+        SettingsIconBadge(icon = icon)
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            color = StudioColors.TextPrimary,
-            modifier = Modifier.weight(1f)
-        )
-        if (trailingValue != null) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = trailingValue,
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp)
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = StudioColors.TextPrimary
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+        if (trailingAction != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailingAction()
+        }
+        Spacer(modifier = Modifier.width(8.dp))
         Icon(
             imageVector = PhosphorIcons.Regular.CaretRight,
             contentDescription = null,
