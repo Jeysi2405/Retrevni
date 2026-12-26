@@ -246,13 +246,11 @@ fun RetrevniAlbumOverlay(
                 targetState = showingBin,
                 transitionSpec = {
                     val toBin = targetState
-                    (slideInHorizontally(tween(280, easing = albumEase)) { if (toBin) it / 6 else -it / 6 } +
-                        scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = albumEase)) +
-                        fadeIn(tween(220)))
+                    (slideInHorizontally(tween(260, easing = StudioMotion.ScreenEase)) { if (toBin) it / 5 else -it / 5 } +
+                        fadeIn(tween(220, easing = StudioMotion.ScreenEase)))
                         .togetherWith(
-                            slideOutHorizontally(tween(220, easing = albumEase)) { if (toBin) -it / 6 else it / 6 } +
-                                scaleOut(targetScale = 0.96f, animationSpec = tween(200)) +
-                                fadeOut(tween(180))
+                            slideOutHorizontally(tween(200, easing = StudioMotion.ExitEase)) { if (toBin) -it / 5 else it / 5 } +
+                                fadeOut(tween(160))
                         )
                 },
                 label = "album_bin_transition",
@@ -600,13 +598,10 @@ fun RetrevniAlbumOverlay(
                             // Solid Floating Nav Bar for Albums: ONLY displayed when photo(s) are selected
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = isAlbumSelectionMode && selectedPhotos.isNotEmpty(),
-                                enter = slideInVertically(
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) { it } + scaleIn(initialScale = 0.90f) + fadeIn(tween(200)),
-                                exit = slideOutVertically(tween(200)) { it } + scaleOut(targetScale = 0.92f) + fadeOut(tween(160)),
+                                enter = slideInVertically(tween(240, easing = StudioMotion.ScreenEase)) { it } +
+                                    fadeIn(tween(200, easing = StudioMotion.ScreenEase)),
+                                exit = slideOutVertically(tween(180, easing = StudioMotion.ExitEase)) { it } +
+                                    fadeOut(tween(150)),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 14.dp, start = 12.dp, end = 12.dp)
@@ -929,13 +924,10 @@ fun RetrevniAlbumOverlay(
                             // Solid Floating Nav Bar for Recycle Bin: ONLY displayed when photo(s) are selected
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = isBinSelectionMode,
-                                enter = slideInVertically(
-                                    spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
-                                    )
-                                ) { it } + scaleIn(initialScale = 0.90f) + fadeIn(tween(200)),
-                                exit = slideOutVertically(tween(200)) { it } + scaleOut(targetScale = 0.92f) + fadeOut(tween(160)),
+                                enter = slideInVertically(tween(240, easing = StudioMotion.ScreenEase)) { it } +
+                                    fadeIn(tween(200, easing = StudioMotion.ScreenEase)),
+                                exit = slideOutVertically(tween(180, easing = StudioMotion.ExitEase)) { it } +
+                                    fadeOut(tween(150)),
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = 14.dp)
@@ -976,14 +968,10 @@ fun RetrevniAlbumOverlay(
             // Full-screen swipeable HorizontalPager preview with Pinch-to-Zoom, Star favorite, & tappable Photo Info
             AnimatedVisibility(
                 visible = previewStartIndex != null && displayedAlbumPhotos.isNotEmpty(),
-                enter = fadeIn(tween(200)) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+                enter = fadeIn(tween(220, easing = StudioMotion.ScreenEase)) +
+                    scaleIn(initialScale = 0.96f, animationSpec = tween(250, easing = StudioMotion.ScreenEase)),
+                exit = fadeOut(tween(170, easing = StudioMotion.ExitEase)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(170))
             ) {
                 val startIdx = (previewStartIndex ?: 0).coerceIn(0, (displayedAlbumPhotos.size - 1).coerceAtLeast(0))
                 val pagerState = rememberPagerState(
@@ -1620,24 +1608,17 @@ private fun AlbumGridPhotoTile(
                 )
             }
 
-            // Starred indicator badge in bottom-right corner
+            // Starred indicator icon in bottom-right corner (clean icon, no background fill)
             if (isFavorite && !isDissolving) {
-                Box(
+                Icon(
+                    imageVector = PhosphorIcons.Fill.Star,
+                    contentDescription = "Favorite",
+                    tint = FavoriteGold,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.58f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = PhosphorIcons.Fill.Star,
-                        contentDescription = "Favorite",
-                        tint = FavoriteGold,
-                        modifier = Modifier.size(11.dp)
-                    )
-                }
+                        .padding(7.dp)
+                        .size(15.dp)
+                )
             }
 
             androidx.compose.animation.AnimatedVisibility(

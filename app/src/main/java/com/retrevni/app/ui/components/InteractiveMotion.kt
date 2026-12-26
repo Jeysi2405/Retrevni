@@ -76,19 +76,24 @@ import com.retrevni.app.ui.theme.LocalStudioColors
 import com.retrevni.app.ui.theme.StudioColors
 import kotlinx.coroutines.delay
 
+object StudioMotion {
+    val ScreenEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+    val ExitEase = CubicBezierEasing(0.4f, 0f, 1f, 1f)
+}
+
 /**
- * Applies a visible, lively spring press-down and overshoot bounce tied to [interactionSource].
+ * Applies a crisp, tactile spring press-down tied to [interactionSource] without excessive wobble.
  */
 fun Modifier.springPressScale(
     interactionSource: MutableInteractionSource,
     enabled: Boolean = true,
-    pressedScale: Float = 0.92f,
+    pressedScale: Float = 0.95f,
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) pressedScale else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "spring_press_scale"
@@ -100,20 +105,20 @@ fun Modifier.springPressScale(
 }
 
 /**
- * Smooth entrance rise + spring scale pop when a screen section first enters composition.
+ * Smooth zero-wobble entrance rise + subtle scale settle when a screen section enters composition.
  */
 fun Modifier.staggeredPopEntrance(
     delayMillis: Int = 0,
-    slideOffsetPx: Float = 28f,
+    slideOffsetPx: Float = 18f,
 ): Modifier = composed {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         if (delayMillis > 0) delay(delayMillis.toLong())
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow
+            animationSpec = tween(
+                durationMillis = 320,
+                easing = StudioMotion.ScreenEase
             )
         )
     }
@@ -121,14 +126,15 @@ fun Modifier.staggeredPopEntrance(
     this.graphicsLayer {
         alpha = value.coerceIn(0f, 1f)
         translationY = (1f - value) * slideOffsetPx
-        val s = 0.94f + 0.06f * value
+        val s = 0.97f + 0.03f * value
         scaleX = s
         scaleY = s
     }
 }
 
 /**
- * Interactive icon button with visible spring bounce and optional rotation or directional nudge on tap.
+ * Transparent interactive icon button with refined tactile scale, optional rotation or press nudge,
+ * and optional hairline outline (never adds a filled background behind the icon).
  */
 @Composable
 fun InteractiveIconButton(
@@ -149,25 +155,25 @@ fun InteractiveIconButton(
     var clickRotation by remember { mutableFloatStateOf(0f) }
 
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.84f else 1f,
+        targetValue = if (isPressed && enabled) 0.88f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "interactive_icon_scale"
     )
     val animatedRotation by animateFloatAsState(
         targetValue = clickRotation,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
+        animationSpec = tween(
+            durationMillis = 300,
+            easing = StudioMotion.ScreenEase
         ),
         label = "interactive_icon_rotation"
     )
     val animatedNudgeX by animateFloatAsState(
         targetValue = if (isPressed && enabled) nudgeXOnPressPx else 0f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "interactive_icon_nudge"
@@ -183,9 +189,7 @@ fun InteractiveIconButton(
             .clip(CircleShape)
             .then(
                 if (outlined) {
-                    Modifier
-                        .background(StudioColors.Surface)
-                        .border(1.dp, StudioColors.Border, CircleShape)
+                    Modifier.border(1.dp, StudioColors.Border, CircleShape)
                 } else {
                     Modifier
                 }
@@ -218,8 +222,8 @@ fun InteractiveIconButton(
 }
 
 /**
- * Outlined three-dot overflow menu button with tactile spring bounce, active border highlight,
- * and smooth 90° rotation when the dropdown menu opens.
+ * Outlined three-dot overflow menu button with transparent background, tactile press scale,
+ * active border highlight, and smooth 90° rotation when the dropdown menu opens.
  */
 @Composable
 fun OutlinedThreeDotButton(
@@ -233,37 +237,32 @@ fun OutlinedThreeDotButton(
 
     val scale by animateFloatAsState(
         targetValue = when {
-            isPressed && enabled -> 0.85f
-            expanded -> 1.05f
+            isPressed && enabled -> 0.88f
+            expanded -> 1.03f
             else -> 1f
         },
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "three_dot_scale"
     )
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+        animationSpec = tween(
+            durationMillis = 260,
+            easing = StudioMotion.ScreenEase
         ),
         label = "three_dot_rotation"
     )
     val borderColor by animateColorAsState(
         targetValue = if (expanded) StudioColors.AccentBlue else StudioColors.Border,
-        animationSpec = tween(200),
+        animationSpec = tween(220),
         label = "three_dot_border"
-    )
-    val bgColor by animateColorAsState(
-        targetValue = if (expanded) StudioColors.AccentBlue.copy(alpha = 0.14f) else StudioColors.Surface,
-        animationSpec = tween(200),
-        label = "three_dot_bg"
     )
     val iconTint by animateColorAsState(
         targetValue = if (expanded) StudioColors.AccentBlueSoft else StudioColors.TextPrimary,
-        animationSpec = tween(200),
+        animationSpec = tween(220),
         label = "three_dot_tint"
     )
 
@@ -275,7 +274,6 @@ fun OutlinedThreeDotButton(
                 scaleY = scale
             }
             .clip(CircleShape)
-            .background(bgColor)
             .border(1.dp, borderColor, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -357,9 +355,9 @@ fun FrostedNavActionItem(
     val showPillFill = enabled && (isPressed || isClickFlashing)
 
     val iconScale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 1.12f else 1f,
+        targetValue = if (isPressed && enabled) 1.08f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "frosted_nav_icon_scale"
@@ -604,7 +602,7 @@ private fun PremiumSkeletonShimmer(
 }
 
 /**
- * Minimal centered empty-state graphic with an outlined icon circle and crisp label.
+ * Minimal centered empty-state icon and label (no background fill behind icon).
  */
 @Composable
 fun EmptyStateBadge(
@@ -615,23 +613,15 @@ fun EmptyStateBadge(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
-        modifier = modifier.staggeredPopEntrance(delayMillis = 30, slideOffsetPx = 18f)
+        modifier = modifier.staggeredPopEntrance(delayMillis = 30, slideOffsetPx = 14f)
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(StudioColors.Surface),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = StudioColors.TextSecondary,
-                modifier = Modifier.size(26.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(14.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = StudioColors.TextSecondary.copy(alpha = 0.75f),
+            modifier = Modifier.size(34.dp)
+        )
+        Spacer(modifier = Modifier.height(10.dp))
         Text(
             text = label,
             color = StudioColors.TextSecondary,

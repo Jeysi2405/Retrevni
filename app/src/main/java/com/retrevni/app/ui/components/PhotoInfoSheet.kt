@@ -95,13 +95,10 @@ fun PhotoInfoSheetOverlay(
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = slideInVertically(
-                    spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) { it / 2 } + fadeIn(tween(180)),
-                exit = slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(130))
+                enter = slideInVertically(tween(260, easing = StudioMotion.ScreenEase)) { it / 2 } +
+                    fadeIn(tween(200, easing = StudioMotion.ScreenEase)),
+                exit = slideOutVertically(tween(180, easing = StudioMotion.ExitEase)) { it / 2 } +
+                    fadeOut(tween(140))
             ) {
                 Column(
                     modifier = Modifier
@@ -245,20 +242,12 @@ private fun InfoRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(StudioColors.Surface),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = StudioColors.TextSecondary,
-                modifier = Modifier.size(17.dp)
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = StudioColors.TextSecondary,
+            modifier = Modifier.size(19.dp)
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(

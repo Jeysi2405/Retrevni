@@ -115,18 +115,13 @@ fun SettingsUpdateDialog(
                 targetState = subPage,
                 transitionSpec = {
                     val forward = targetState != SettingsSubPage.Root
-                    (slideInHorizontally(
-                        spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    ) { fullWidth ->
-                        if (forward) fullWidth / 6 else -fullWidth / 6
-                    } + scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = subPageEase)) + fadeIn(tween(200)))
+                    (slideInHorizontally(tween(260, easing = StudioMotion.ScreenEase)) { fullWidth ->
+                        if (forward) fullWidth / 5 else -fullWidth / 5
+                    } + fadeIn(tween(220, easing = StudioMotion.ScreenEase)))
                         .togetherWith(
-                            slideOutHorizontally(tween(190, easing = subPageEase)) { fullWidth ->
-                                if (forward) -fullWidth / 6 else fullWidth / 6
-                            } + scaleOut(targetScale = 0.96f) + fadeOut(tween(150))
+                            slideOutHorizontally(tween(200, easing = StudioMotion.ExitEase)) { fullWidth ->
+                                if (forward) -fullWidth / 5 else fullWidth / 5
+                            } + fadeOut(tween(150))
                         )
                 },
                 label = "settings_subpage_transition",
@@ -391,20 +386,12 @@ private fun SettingsSectionCard(
 
 @Composable
 private fun SettingsIconBadge(icon: ImageVector) {
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(StudioColors.SurfaceElevated),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = StudioColors.TextPrimary,
-            modifier = Modifier.size(17.dp)
-        )
-    }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = StudioColors.TextSecondary,
+        modifier = Modifier.size(20.dp)
+    )
 }
 
 @Composable

@@ -25,6 +25,13 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "3.9.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.REMOVED, "Background fills behind icons across Home, Settings, Photo Info, Albums, Batch tiles, and Empty states"),
+                ChangeEntry(ChangeKind.CHANGED, "Polished animations app-wide with unified zero-wobble screen transitions, smoother scrubber motion, and refined tactile press feedback"),
+            )
+        ),
+        VersionChangelog(
             version = "3.7.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.REMOVED, "Dot background pattern on both Light Mode and Dark Mode across the app"),

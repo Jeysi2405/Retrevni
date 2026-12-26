@@ -120,6 +120,7 @@ import com.retrevni.app.ui.components.PhotoInfoSheetOverlay
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
 import com.retrevni.app.ui.components.SaveConfettiOverlay
 import com.retrevni.app.ui.components.SettingsUpdateDialog
+import com.retrevni.app.ui.components.StudioMotion
 import com.retrevni.app.ui.components.springPressScale
 import com.retrevni.app.ui.components.staggeredPopEntrance
 import com.retrevni.app.ui.theme.LocalStudioColors
@@ -199,24 +200,18 @@ fun StudioScreen(
                 targetState = rootStage,
                 transitionSpec = {
                     val enteringStudio = targetState != RootStage.HOME && initialState == RootStage.HOME
-                    val yOffset = if (enteringStudio) 48 else -48
-                    (fadeIn(tween(240, easing = SnappyEase)) +
+                    val yOffset = if (enteringStudio) 32 else -32
+                    (fadeIn(tween(260, easing = StudioMotion.ScreenEase)) +
                         scaleIn(
-                            initialScale = 0.94f,
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            initialScale = 0.97f,
+                            animationSpec = tween(260, easing = StudioMotion.ScreenEase)
                         ) +
                         slideInVertically(
-                            spring(
-                                dampingRatio = Spring.DampingRatioLowBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
+                            tween(260, easing = StudioMotion.ScreenEase)
                         ) { yOffset })
                         .togetherWith(
-                            fadeOut(tween(170)) +
-                                scaleOut(targetScale = 0.95f, animationSpec = tween(170))
+                            fadeOut(tween(180, easing = StudioMotion.ExitEase)) +
+                                scaleOut(targetScale = 0.98f, animationSpec = tween(180))
                         )
                 },
                 label = "root_stage_transition",
@@ -307,14 +302,10 @@ fun StudioScreen(
             }
             AnimatedVisibility(
                 visible = inspected != null,
-                enter = fadeIn(tween(200)) + scaleIn(
-                    initialScale = 0.92f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ),
-                exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
+                enter = fadeIn(tween(240, easing = StudioMotion.ScreenEase)) +
+                    scaleIn(initialScale = 0.95f, animationSpec = tween(260, easing = StudioMotion.ScreenEase)),
+                exit = fadeOut(tween(170, easing = StudioMotion.ExitEase)) +
+                    scaleOut(targetScale = 0.96f, animationSpec = tween(170))
             ) {
                 if (inspected != null) {
                     InspectPhotoOverlay(
@@ -336,13 +327,11 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isPhotoPickerOpen,
-                enter = slideInVertically(
-                    spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
-                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
+                enter = slideInVertically(tween(280, easing = StudioMotion.ScreenEase)) { it / 8 } +
+                    scaleIn(initialScale = 0.98f, animationSpec = tween(280, easing = StudioMotion.ScreenEase)) +
+                    fadeIn(tween(220, easing = StudioMotion.ScreenEase)),
+                exit = slideOutVertically(tween(200, easing = StudioMotion.ExitEase)) { it / 10 } +
+                    fadeOut(tween(170))
             ) {
                 InAppPhotoPickerDialog(
                     devicePhotos = uiState.devicePhotos,
@@ -357,13 +346,11 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isAlbumOpen,
-                enter = slideInVertically(
-                    spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
-                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
+                enter = slideInVertically(tween(280, easing = StudioMotion.ScreenEase)) { it / 8 } +
+                    scaleIn(initialScale = 0.98f, animationSpec = tween(280, easing = StudioMotion.ScreenEase)) +
+                    fadeIn(tween(220, easing = StudioMotion.ScreenEase)),
+                exit = slideOutVertically(tween(200, easing = StudioMotion.ExitEase)) { it / 10 } +
+                    fadeOut(tween(170))
             ) {
                 RetrevniAlbumOverlay(
                     albumTitle = uiState.preferences.albumTitle,
@@ -390,13 +377,11 @@ fun StudioScreen(
 
             AnimatedVisibility(
                 visible = uiState.isSettingsOpen,
-                enter = slideInVertically(
-                    spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessMediumLow
-                    )
-                ) { it / 6 } + scaleIn(initialScale = 0.96f, animationSpec = tween(240, easing = SnappyEase)) + fadeIn(tween(200)),
-                exit = slideOutVertically(tween(190, easing = SnappyEase)) { it / 6 } + scaleOut(targetScale = 0.96f) + fadeOut(tween(160))
+                enter = slideInVertically(tween(280, easing = StudioMotion.ScreenEase)) { it / 8 } +
+                    scaleIn(initialScale = 0.98f, animationSpec = tween(280, easing = StudioMotion.ScreenEase)) +
+                    fadeIn(tween(220, easing = StudioMotion.ScreenEase)),
+                exit = slideOutVertically(tween(200, easing = StudioMotion.ExitEase)) { it / 10 } +
+                    fadeOut(tween(170))
             ) {
                 SettingsUpdateDialog(
                     currentVersion = currentVersionName,
@@ -649,25 +634,17 @@ private fun HomeQuickTile(
             )
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Box(
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = StudioColors.TextPrimary,
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(StudioColors.SurfaceElevated),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = StudioColors.TextPrimary,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer {
-                        scaleX = iconScale
-                        scaleY = iconScale
-                    }
-            )
-        }
+                .size(22.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+        )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = label,
@@ -986,6 +963,14 @@ private fun SplitCompareSliderRow(
     val haptic = LocalHapticFeedback.current
     var wasSnappedCenter by remember { mutableStateOf(abs(fraction - 0.5f) < 0.015f) }
     val clamped = fraction.coerceIn(0.05f, 0.95f)
+    val smoothFraction by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "split_scrubber_smooth"
+    )
     val percent = (clamped * 100f).roundToInt()
 
     fun updateWithCenterDetent(raw: Float) {
@@ -1051,13 +1036,13 @@ private fun SplitCompareSliderRow(
             val trackW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
             val thumbSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
             val usablePx = (trackW - thumbSizePx - 10f).coerceAtLeast(1f)
-            val normalized = ((clamped - 0.05f) / 0.90f).coerceIn(0f, 1f)
+            val normalized = ((smoothFraction - 0.05f) / 0.90f).coerceIn(0f, 1f)
             val thumbX = (5f + usablePx * normalized).roundToInt()
 
             // Active blue fill segment
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(clamped)
+                    .fillMaxWidth(smoothFraction)
                     .fillMaxHeight()
                     .background(StudioColors.AccentBlue.copy(alpha = 0.22f))
             )
@@ -1969,46 +1954,34 @@ private fun BatchPhotoTile(
             }
 
             if (!isBatchSaving) {
-                Box(
+                InteractiveIconButton(
+                    icon = if (photo.isInverted) {
+                        PhosphorIcons.Regular.ArrowCounterClockwise
+                    } else {
+                        PhosphorIcons.Regular.X
+                    },
+                    contentDescription = if (photo.isInverted) "Undo" else "Remove",
+                    tint = Color.White,
+                    iconSize = 18.dp,
+                    buttonSize = 34.dp,
+                    onClick = if (photo.isInverted) onUndo else onRemove,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.60f))
-                        .clickable(onClick = if (photo.isInverted) onUndo else onRemove),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (photo.isInverted) {
-                            PhosphorIcons.Regular.ArrowCounterClockwise
-                        } else {
-                            PhosphorIcons.Regular.X
-                        },
-                        contentDescription = if (photo.isInverted) "Undo" else "Remove",
-                        tint = Color.White,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.60f))
-                    .clickable(onClick = onInspect),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.ArrowsOutSimple,
-                    contentDescription = "Inspect",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
+                        .padding(4.dp)
                 )
             }
+
+            InteractiveIconButton(
+                icon = PhosphorIcons.Regular.ArrowsOutSimple,
+                contentDescription = "Inspect",
+                tint = Color.White,
+                iconSize = 18.dp,
+                buttonSize = 34.dp,
+                onClick = onInspect,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(4.dp)
+            )
         }
     }
 }
