@@ -81,6 +81,7 @@ fun SettingsUpdateDialog(
     currentVersion: String,
     preferences: UserPreferences,
     onToggleStripExif: (Boolean) -> Unit,
+    onToggleAutoDeleteOriginal: (Boolean) -> Unit,
     onChooseOutputFolder: () -> Unit,
     onResetOutputFolder: () -> Unit,
     onDismiss: () -> Unit,
@@ -165,6 +166,34 @@ fun SettingsUpdateDialog(
                                         Switch(
                                             checked = preferences.stripExifMetadata,
                                             onCheckedChange = onToggleStripExif,
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = Color.White,
+                                                checkedTrackColor = StudioColors.AccentBlue,
+                                                uncheckedThumbColor = StudioColors.TextSecondary,
+                                                uncheckedTrackColor = StudioColors.SurfaceElevated,
+                                                uncheckedBorderColor = StudioColors.Border
+                                            )
+                                        )
+                                    }
+
+                                    HorizontalDivider(thickness = 1.dp, color = StudioColors.Border)
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "Auto-Delete Original",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = StudioColors.TextPrimary
+                                        )
+                                        Switch(
+                                            checked = preferences.autoDeleteOriginal,
+                                            onCheckedChange = onToggleAutoDeleteOriginal,
                                             colors = SwitchDefaults.colors(
                                                 checkedThumbColor = Color.White,
                                                 checkedTrackColor = StudioColors.AccentBlue,

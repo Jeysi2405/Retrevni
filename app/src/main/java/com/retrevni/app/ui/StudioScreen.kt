@@ -89,6 +89,7 @@ import com.adamglin.phosphoricons.regular.ArrowClockwise
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.ArrowsOutSimple
+import com.adamglin.phosphoricons.regular.Camera
 import com.adamglin.phosphoricons.regular.DotsThreeVertical
 import com.adamglin.phosphoricons.regular.DownloadSimple
 import com.adamglin.phosphoricons.regular.FlipHorizontal
@@ -110,6 +111,7 @@ import com.retrevni.app.ui.components.InteractiveIconButton
 import com.retrevni.app.ui.components.LightThemeDotBackground
 import com.retrevni.app.ui.components.LightningProgressBar
 import com.retrevni.app.ui.components.OutlinedThreeDotButton
+import com.retrevni.app.ui.components.PhotoInfoSheetOverlay
 import com.retrevni.app.ui.components.RetrevniAlbumOverlay
 import com.retrevni.app.ui.components.SaveConfettiOverlay
 import com.retrevni.app.ui.components.SettingsUpdateDialog
@@ -134,6 +136,7 @@ fun StudioScreen(
     hasFullPhotoAccess: Boolean,
     hasAnyPhotoAccess: Boolean,
     onPickPhotos: () -> Unit,
+    onCaptureCamera: () -> Unit,
     onRequestPhotoAccess: () -> Unit,
     onConfirmPickedPhotos: (List<Uri>) -> Unit,
     onClosePhotoPicker: () -> Unit,
@@ -147,6 +150,9 @@ fun StudioScreen(
     onRestoreFromBin: (Set<String>) -> Unit,
     onDeletePermanentlyFromBin: (Set<String>) -> Unit,
     onEmptyBin: () -> Unit,
+    onToggleFavoritePhotos: (List<DevicePhoto>) -> Unit,
+    onOpenPhotoInfo: (Uri) -> Unit,
+    onClosePhotoInfo: () -> Unit,
     onApplyTransform: (Long, JpegTransformOp) -> Unit,
     onResetTransform: (Long) -> Unit,
     onToggleInvert: (Long) -> Unit,
@@ -163,6 +169,7 @@ fun StudioScreen(
     onCloseSettings: () -> Unit,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleStripExif: (Boolean) -> Unit,
+    onToggleAutoDeleteOriginal: (Boolean) -> Unit,
     onChooseOutputFolder: () -> Unit,
     onResetOutputFolder: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -218,6 +225,7 @@ fun StudioScreen(
                             onSelectThemeMode = onSelectThemeMode,
                             onPickPhotos = onPickPhotos,
                             onOpenAlbum = onOpenAlbum,
+                            onCaptureCamera = onCaptureCamera,
                             onOpenSettings = onOpenSettings,
                             onCheckUpdates = onCheckUpdates,
                             onDownloadUpdate = onDownloadUpdate,
@@ -235,6 +243,7 @@ fun StudioScreen(
                                 onPickMore = onPickPhotos,
                                 onOpenAlbum = onOpenAlbum,
                                 onOpenSettings = onOpenSettings,
+                                onOpenPhotoInfo = { onOpenPhotoInfo(photo.uri) },
                                 onApplyTransform = { op ->
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     onApplyTransform(photo.id, op)
@@ -303,6 +312,7 @@ fun StudioScreen(
                     InspectPhotoOverlay(
                         photo = inspected,
                         onDismiss = { onInspectPhoto(null) },
+                        onOpenPhotoInfo = { onOpenPhotoInfo(inspected.uri) },
                         onApplyTransform = { op ->
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onApplyTransform(inspected.id, op)
@@ -351,11 +361,14 @@ fun StudioScreen(
                     albumTitle = uiState.preferences.albumTitle,
                     albumPhotos = uiState.albumPhotos,
                     trashedPhotos = uiState.trashedPhotos,
+                    favoritePhotoKeys = uiState.preferences.favoritePhotoKeys,
                     isLoading = uiState.isLoadingAlbum,
                     albumBanner = uiState.albumBanner,
                     recentlyRestoredUris = uiState.recentlyRestoredUris,
                     recentlyRestoredNames = uiState.recentlyRestoredNames,
                     onRestoredAnimationDone = onMarkRestoredConsumed,
+                    onToggleFavoritePhotos = onToggleFavoritePhotos,
+                    onOpenPhotoInfo = onOpenPhotoInfo,
                     onSharePhotos = onShareAlbumPhotos,
                     onEditPhotos = onEditAlbumPhotos,
                     onSavePhotos = onSaveAlbumPhotos,
@@ -381,11 +394,20 @@ fun StudioScreen(
                     currentVersion = currentVersionName,
                     preferences = uiState.preferences,
                     onToggleStripExif = onToggleStripExif,
+                    onToggleAutoDeleteOriginal = onToggleAutoDeleteOriginal,
                     onChooseOutputFolder = onChooseOutputFolder,
                     onResetOutputFolder = onResetOutputFolder,
                     onDismiss = onCloseSettings
                 )
             }
+
+            PhotoInfoSheetOverlay(
+                visible = uiState.isPhotoInfoOpen,
+                details = uiState.photoInfoDetails,
+                isLoading = uiState.isLoadingPhotoInfo,
+                stripExifEnabled = uiState.preferences.stripExifMetadata,
+                onDismiss = onClosePhotoInfo
+            )
 
             SaveConfettiOverlay(triggerToken = uiState.confettiToken)
         }
@@ -398,6 +420,7 @@ private fun EmptyStudioHome(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onPickPhotos: () -> Unit,
     onOpenAlbum: () -> Unit,
+    onCaptureCamera: () -> Unit,
     onOpenSettings: () -> Unit,
     onCheckUpdates: () -> Unit,
     onDownloadUpdate: () -> Unit,
@@ -586,6 +609,50 @@ private fun EmptyStudioHome(
                     fontSize = 16.sp
                 )
             }
+
+            val cameraInteraction = remember { MutableInteractionSource() }
+            val cameraPressed by cameraInteraction.collectIsPressedAsState()
+            val cameraIconScale by animateFloatAsState(
+                targetValue = if (cameraPressed) 1.18f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "home_camera_icon_scale"
+            )
+
+            Button(
+                onClick = onCaptureCamera,
+                interactionSource = cameraInteraction,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioColors.PrimaryButtonBg,
+                    contentColor = StudioColors.PrimaryButtonFg
+                ),
+                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .staggeredPopEntrance(delayMillis = 160, slideOffsetPx = 28f)
+                    .springPressScale(cameraInteraction, pressedScale = 0.93f)
+            ) {
+                Icon(
+                    imageVector = PhosphorIcons.Regular.Camera,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            scaleX = cameraIconScale
+                            scaleY = cameraIconScale
+                        }
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Camera",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontSize = 16.sp
+                )
+            }
         }
 
         HomeBottomUpdateButton(
@@ -719,6 +786,7 @@ private fun SinglePhotoStudio(
     onPickMore: () -> Unit,
     onOpenAlbum: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenPhotoInfo: () -> Unit,
     onApplyTransform: (JpegTransformOp) -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
@@ -768,6 +836,7 @@ private fun SinglePhotoStudio(
             splitCompareEnabled = splitCompareEnabled,
             splitFraction = splitFraction,
             onSplitFractionChange = { splitFraction = it },
+            onOpenPhotoInfo = onOpenPhotoInfo,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -1191,6 +1260,7 @@ private fun FittedPhotoStage(
     splitCompareEnabled: Boolean,
     splitFraction: Float,
     onSplitFractionChange: (Float) -> Unit,
+    onOpenPhotoInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1252,7 +1322,11 @@ private fun FittedPhotoStage(
                     Text(
                         text = resolution,
                         style = MaterialTheme.typography.bodySmall,
-                        color = StudioColors.TextSecondary
+                        color = StudioColors.TextSecondary,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenPhotoInfo)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
                 }
             }
@@ -1299,6 +1373,7 @@ private fun FittedPhotoStage(
                             .padding(14.dp)
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.58f))
+                            .clickable(onClick = onOpenPhotoInfo)
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
@@ -1828,6 +1903,7 @@ private fun BatchPhotoTile(
 private fun InspectPhotoOverlay(
     photo: PhotoItem,
     onDismiss: () -> Unit,
+    onOpenPhotoInfo: () -> Unit,
     onApplyTransform: (JpegTransformOp) -> Unit,
     onReset: () -> Unit,
     onSave: () -> Unit,
@@ -1872,6 +1948,7 @@ private fun InspectPhotoOverlay(
                 splitCompareEnabled = splitCompareEnabled,
                 splitFraction = splitFraction,
                 onSplitFractionChange = { splitFraction = it },
+                onOpenPhotoInfo = onOpenPhotoInfo,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

@@ -1,5 +1,6 @@
 package com.retrevni.app.ui.components
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -7,7 +8,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -56,6 +56,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -101,12 +104,15 @@ import com.adamglin.phosphoricons.fill.Check
 import com.adamglin.phosphoricons.fill.DownloadSimple
 import com.adamglin.phosphoricons.fill.PencilSimple
 import com.adamglin.phosphoricons.fill.ShareNetwork
+import com.adamglin.phosphoricons.fill.Star
 import com.adamglin.phosphoricons.fill.Trash
 import com.adamglin.phosphoricons.regular.ArrowCounterClockwise
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.Checks
+import com.adamglin.phosphoricons.regular.Star
 import com.adamglin.phosphoricons.regular.Trash
 import com.adamglin.phosphoricons.regular.X
+import com.retrevni.app.storage.AlbumFavoritesHelper
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.RecycleBinRetention
 import com.retrevni.app.storage.TrashedPhoto
@@ -116,6 +122,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+
+private val FavoriteGold = Color(0xFFF59E0B)
 
 private sealed interface AlbumConfirmAction {
     data class DeleteFromAlbum(
@@ -130,13 +138,11 @@ private sealed interface AlbumConfirmAction {
 
 /**
  * Full-screen in-app Albums & 30-day Recycle Bin overlay with:
- * - "Albums" title header and Select All in Recycle Bin
- * - Frosted glass floating action bars in Albums (Edit, Share, Save, Delete) and Recycle Bin (Restore, Delete)
- *   that appear only once at least one photo is selected
- * - Slow shimmer skeleton photo loading (viewport-lazy)
- * - Slow dust-dissolve animation when deleting photos from Albums
- * - Slow materialize-back animation when photos return from Recycle Bin into Albums
- * - Confirmation prompts before deleting or restoring photos
+ * - "Albums" header with Favorites filter toggle & count below the back arrow
+ * - Drag-to-select across both Albums and Recycle Bin grids
+ * - Swipeable HorizontalPager full-screen preview with Star favorite toggle & tappable Photo Info
+ * - Solid floating action bars in Albums (Edit, Share, Save, Delete) and Recycle Bin (Restore, Delete)
+ * - Slow shimmer skeleton photo loading, dust-dissolve delete, and materialize-back restore animations
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -144,11 +150,14 @@ fun RetrevniAlbumOverlay(
     albumTitle: String,
     albumPhotos: List<DevicePhoto>,
     trashedPhotos: List<TrashedPhoto>,
+    favoritePhotoKeys: Set<String>,
     isLoading: Boolean,
     albumBanner: String?,
     recentlyRestoredUris: Set<String>,
     recentlyRestoredNames: Set<String>,
     onRestoredAnimationDone: () -> Unit,
+    onToggleFavoritePhotos: (List<DevicePhoto>) -> Unit,
+    onOpenPhotoInfo: (Uri) -> Unit,
     onSharePhotos: (List<DevicePhoto>) -> Unit,
     onEditPhotos: (List<DevicePhoto>) -> Unit,
     onSavePhotos: (List<DevicePhoto>) -> Unit,
@@ -164,17 +173,36 @@ fun RetrevniAlbumOverlay(
     val albumEase = remember { CubicBezierEasing(0.2f, 0f, 0f, 1f) }
 
     var showingBin by remember { mutableStateOf(false) }
-    var previewPhoto by remember { mutableStateOf<DevicePhoto?>(null) }
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var previewStartIndex by remember { mutableStateOf<Int?>(null) }
     var pendingConfirm by remember { mutableStateOf<AlbumConfirmAction?>(null) }
 
     val selectedAlbumIds = remember { mutableStateListOf<Long>() }
     val selectedBinIds = remember { mutableStateListOf<String>() }
     val dissolvingAlbumIds = remember { mutableStateListOf<Long>() }
 
+    val albumGridState = rememberLazyGridState()
+    val binGridState = rememberLazyGridState()
+
+    val displayedAlbumPhotos = remember(albumPhotos, favoritePhotoKeys, favoritesOnly) {
+        if (!favoritesOnly) {
+            albumPhotos
+        } else {
+            albumPhotos.filter { AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, it.displayName) }
+        }
+    }
+
     val isAlbumSelectionMode = selectedAlbumIds.isNotEmpty()
     val isBinSelectionMode = selectedBinIds.isNotEmpty()
 
-    // Clear the restored-highlight state automatically after the materialize animation completes on Albums
+    // Close preview safely if displayed list becomes empty
+    LaunchedEffect(displayedAlbumPhotos.size) {
+        if (previewStartIndex != null && displayedAlbumPhotos.isEmpty()) {
+            previewStartIndex = null
+        }
+    }
+
+    // Clear restored-highlight state automatically after materialize animation completes on Albums
     val hasMatchingRestoredInAlbums = remember(showingBin, albumPhotos, recentlyRestoredUris, recentlyRestoredNames) {
         !showingBin && (recentlyRestoredUris.isNotEmpty() || recentlyRestoredNames.isNotEmpty()) &&
             albumPhotos.any { it.uri.toString() in recentlyRestoredUris || it.displayName in recentlyRestoredNames }
@@ -189,7 +217,7 @@ fun RetrevniAlbumOverlay(
     BackHandler {
         when {
             pendingConfirm != null -> pendingConfirm = null
-            previewPhoto != null -> previewPhoto = null
+            previewStartIndex != null -> previewStartIndex = null
             showingBin && isBinSelectionMode -> selectedBinIds.clear()
             showingBin -> showingBin = false
             isAlbumSelectionMode -> selectedAlbumIds.clear()
@@ -227,8 +255,10 @@ fun RetrevniAlbumOverlay(
                 modifier = Modifier.fillMaxSize()
             ) { inBin ->
                 if (!inBin) {
-                    val selectedPhotos = albumPhotos.filter { it.mediaId in selectedAlbumIds }
-                    val allAlbumSelected = albumPhotos.isNotEmpty() && selectedAlbumIds.size == albumPhotos.size
+                    val selectedPhotos = displayedAlbumPhotos.filter { it.mediaId in selectedAlbumIds }
+                    val allAlbumSelected = displayedAlbumPhotos.isNotEmpty() && selectedAlbumIds.size == displayedAlbumPhotos.size
+                    val allSelectedFav = selectedPhotos.isNotEmpty() &&
+                        selectedPhotos.all { AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, it.displayName) }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Clean Top Bar
@@ -261,20 +291,34 @@ fun RetrevniAlbumOverlay(
                                         modifier = Modifier.weight(1f)
                                     )
 
-                                    LabeledIconChip(
-                                        icon = PhosphorIcons.Regular.Checks,
-                                        label = if (allAlbumSelected) "Unselect" else "Select All",
-                                        tint = StudioColors.TextPrimary,
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (allAlbumSelected) {
-                                                selectedAlbumIds.clear()
-                                            } else {
-                                                selectedAlbumIds.clear()
-                                                selectedAlbumIds.addAll(albumPhotos.map { it.mediaId })
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        LabeledIconChip(
+                                            icon = if (allSelectedFav) PhosphorIcons.Fill.Star else PhosphorIcons.Regular.Star,
+                                            label = if (allSelectedFav) "Unstar" else "Favorite",
+                                            tint = if (allSelectedFav) FavoriteGold else StudioColors.TextPrimary,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleFavoritePhotos(selectedPhotos)
                                             }
-                                        }
-                                    )
+                                        )
+                                        LabeledIconChip(
+                                            icon = PhosphorIcons.Regular.Checks,
+                                            label = if (allAlbumSelected) "Unselect" else "Select All",
+                                            tint = StudioColors.TextPrimary,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (allAlbumSelected) {
+                                                    selectedAlbumIds.clear()
+                                                } else {
+                                                    selectedAlbumIds.clear()
+                                                    selectedAlbumIds.addAll(displayedAlbumPhotos.map { it.mediaId })
+                                                }
+                                            }
+                                        )
+                                    }
                                 } else {
                                     InteractiveIconButton(
                                         icon = PhosphorIcons.Regular.ArrowLeft,
@@ -351,13 +395,49 @@ fun RetrevniAlbumOverlay(
                             }
                         }
 
-                        if (!isAlbumSelectionMode && albumPhotos.isNotEmpty()) {
-                            Text(
-                                text = "${albumPhotos.size} ${if (albumPhotos.size == 1) "Photo" else "Photos"}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = StudioColors.TextSecondary,
-                                modifier = Modifier.padding(start = 18.dp, bottom = 6.dp)
-                            )
+                        // Sub-row below back arrow: photo count on left + All / Favorites filter chips on right
+                        if (!isAlbumSelectionMode) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 18.dp, end = 14.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = if (displayedAlbumPhotos.isEmpty()) {
+                                        ""
+                                    } else {
+                                        "${displayedAlbumPhotos.size} ${if (displayedAlbumPhotos.size == 1) "Photo" else "Photos"}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = StudioColors.TextSecondary
+                                )
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AlbumFilterPill(
+                                        label = "All",
+                                        selected = !favoritesOnly,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            favoritesOnly = false
+                                        }
+                                    )
+                                    AlbumFilterPill(
+                                        label = "Favorites",
+                                        icon = if (favoritesOnly) PhosphorIcons.Fill.Star else PhosphorIcons.Regular.Star,
+                                        iconTint = if (favoritesOnly) FavoriteGold else StudioColors.TextSecondary,
+                                        selected = favoritesOnly,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            favoritesOnly = true
+                                        }
+                                    )
+                                }
+                            }
                         }
 
                         if (albumBanner != null) {
@@ -391,25 +471,41 @@ fun RetrevniAlbumOverlay(
                                         modifier = Modifier.align(Alignment.Center)
                                     )
                                 }
-                                albumPhotos.isEmpty() -> {
+                                displayedAlbumPhotos.isEmpty() -> {
                                     Text(
-                                        text = "No Photos",
+                                        text = if (favoritesOnly) "No Favorites" else "No Photos",
                                         style = MaterialTheme.typography.bodyLarge,
                                         color = StudioColors.TextSecondary,
                                         modifier = Modifier.align(Alignment.Center)
                                     )
                                 }
                                 else -> {
+                                    val albumKeys = remember(displayedAlbumPhotos) {
+                                        displayedAlbumPhotos.map { it.mediaId }
+                                    }
                                     LazyVerticalGrid(
+                                        state = albumGridState,
                                         columns = GridCells.Fixed(3),
                                         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 104.dp),
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .dragToSelectGrid(
+                                                gridState = albumGridState,
+                                                keys = albumKeys,
+                                                currentSelection = selectedAlbumIds.toSet(),
+                                                enabled = albumKeys.isNotEmpty() && dissolvingAlbumIds.isEmpty(),
+                                                onSelectionChanged = { next ->
+                                                    selectedAlbumIds.clear()
+                                                    selectedAlbumIds.addAll(next)
+                                                }
+                                            )
                                     ) {
-                                        items(albumPhotos, key = { it.mediaId }) { photo ->
+                                        items(displayedAlbumPhotos, key = { it.mediaId }) { photo ->
                                             val isSelected = photo.mediaId in selectedAlbumIds
                                             val isDissolving = photo.mediaId in dissolvingAlbumIds
+                                            val isFavorite = AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, photo.displayName)
                                             val isRecentlyRestored = photo.uri.toString() in recentlyRestoredUris ||
                                                 photo.displayName in recentlyRestoredNames
 
@@ -417,6 +513,7 @@ fun RetrevniAlbumOverlay(
                                                 photo = photo,
                                                 isSelected = isSelected,
                                                 isSelectionMode = isAlbumSelectionMode,
+                                                isFavorite = isFavorite,
                                                 isDissolving = isDissolving,
                                                 isRecentlyRestored = isRecentlyRestored,
                                                 onClick = {
@@ -426,13 +523,9 @@ fun RetrevniAlbumOverlay(
                                                         if (isSelected) selectedAlbumIds.remove(photo.mediaId)
                                                         else selectedAlbumIds.add(photo.mediaId)
                                                     } else {
-                                                        previewPhoto = photo
+                                                        val idx = displayedAlbumPhotos.indexOfFirst { it.mediaId == photo.mediaId }
+                                                        if (idx >= 0) previewStartIndex = idx
                                                     }
-                                                },
-                                                onLongClick = {
-                                                    if (isDissolving) return@AlbumGridPhotoTile
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    if (!isSelected) selectedAlbumIds.add(photo.mediaId)
                                                 },
                                                 modifier = Modifier.animateItem(
                                                     placementSpec = spring(
@@ -446,7 +539,7 @@ fun RetrevniAlbumOverlay(
                                 }
                             }
 
-                            // Frosted Glass Floating Nav Bar for Albums: ONLY displayed when photo(s) are selected
+                            // Solid Floating Nav Bar for Albums: ONLY displayed when photo(s) are selected
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = isAlbumSelectionMode && selectedPhotos.isNotEmpty(),
                                 enter = slideInVertically(
@@ -632,12 +725,25 @@ fun RetrevniAlbumOverlay(
                                     modifier = Modifier.align(Alignment.Center)
                                 )
                             } else {
+                                val binKeys = remember(trashedPhotos) { trashedPhotos.map { it.id } }
                                 LazyVerticalGrid(
+                                    state = binGridState,
                                     columns = GridCells.Fixed(3),
                                     contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 104.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.fillMaxSize()
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .dragToSelectGrid(
+                                            gridState = binGridState,
+                                            keys = binKeys,
+                                            currentSelection = selectedBinIds.toSet(),
+                                            enabled = binKeys.isNotEmpty(),
+                                            onSelectionChanged = { next ->
+                                                selectedBinIds.clear()
+                                                selectedBinIds.addAll(next)
+                                            }
+                                        )
                                 ) {
                                     items(trashedPhotos, key = { it.id }) { item ->
                                         val isSelected = item.id in selectedBinIds
@@ -678,17 +784,11 @@ fun RetrevniAlbumOverlay(
                                                         Modifier
                                                     }
                                                 )
-                                                .combinedClickable(
-                                                    onClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        if (isSelected) selectedBinIds.remove(item.id)
-                                                        else selectedBinIds.add(item.id)
-                                                    },
-                                                    onLongClick = {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        if (!isSelected) selectedBinIds.add(item.id)
-                                                    }
-                                                )
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    if (isSelected) selectedBinIds.remove(item.id)
+                                                    else selectedBinIds.add(item.id)
+                                                }
                                         ) {
                                             SkeletonPhotoThumbnail(
                                                 data = item.file,
@@ -766,7 +866,7 @@ fun RetrevniAlbumOverlay(
                                 }
                             }
 
-                            // Frosted Glass Floating Nav Bar for Recycle Bin: ONLY displayed when photo(s) are selected
+                            // Solid Floating Nav Bar for Recycle Bin: ONLY displayed when photo(s) are selected
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = isBinSelectionMode,
                                 enter = slideInVertically(
@@ -813,9 +913,9 @@ fun RetrevniAlbumOverlay(
                 }
             }
 
-            // Full-screen pinch-zoomable photo preview with Frosted Floating Nav Bar (Edit, Share, Save, Delete)
+            // Full-screen swipeable HorizontalPager preview with Pinch-to-Zoom, Star favorite, & tappable Photo Info
             AnimatedVisibility(
-                visible = previewPhoto != null,
+                visible = previewStartIndex != null && displayedAlbumPhotos.isNotEmpty(),
                 enter = fadeIn(tween(200)) + scaleIn(
                     initialScale = 0.92f,
                     animationSpec = spring(
@@ -825,9 +925,34 @@ fun RetrevniAlbumOverlay(
                 ),
                 exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160))
             ) {
-                previewPhoto?.let { photo ->
-                    var zoom by remember(photo.uri) { mutableFloatStateOf(1f) }
-                    var pan by remember(photo.uri) { mutableStateOf(Offset.Zero) }
+                val startIdx = (previewStartIndex ?: 0).coerceIn(0, (displayedAlbumPhotos.size - 1).coerceAtLeast(0))
+                val pagerState = rememberPagerState(
+                    initialPage = startIdx,
+                    pageCount = { displayedAlbumPhotos.size }
+                )
+                var activePageZoomed by remember { mutableStateOf(false) }
+
+                LaunchedEffect(pagerState.currentPage) {
+                    activePageZoomed = false
+                }
+
+                val activePhoto = displayedAlbumPhotos.getOrNull(pagerState.currentPage)
+                if (activePhoto != null) {
+                    val isFav = AlbumFavoritesHelper.isFavorite(favoritePhotoKeys, activePhoto.displayName)
+                    val starInteraction = remember { MutableInteractionSource() }
+                    val starPressed by starInteraction.collectIsPressedAsState()
+                    val starScale by animateFloatAsState(
+                        targetValue = when {
+                            starPressed -> 0.80f
+                            isFav -> 1.12f
+                            else -> 1f
+                        },
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "preview_star_scale"
+                    )
 
                     Box(
                         modifier = Modifier
@@ -849,90 +974,141 @@ fun RetrevniAlbumOverlay(
                                     icon = PhosphorIcons.Regular.ArrowLeft,
                                     contentDescription = "Back",
                                     nudgeXOnPressPx = -6f,
-                                    onClick = { previewPhoto = null }
+                                    onClick = { previewStartIndex = null }
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenPhotoInfo(activePhoto.uri) }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
                                     Text(
-                                        text = photo.displayName,
+                                        text = activePhoto.displayName,
                                         style = MaterialTheme.typography.titleSmall,
                                         color = StudioColors.TextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (photo.width > 0 && photo.height > 0) {
-                                        Text(
-                                            text = "${photo.width} × ${photo.height}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = StudioColors.TextSecondary
-                                        )
+                                    val subLine = buildString {
+                                        if (activePhoto.width > 0 && activePhoto.height > 0) {
+                                            append("${activePhoto.width} × ${activePhoto.height}")
+                                            append(" · ")
+                                        }
+                                        append("${pagerState.currentPage + 1} / ${displayedAlbumPhotos.size}")
                                     }
+                                    Text(
+                                        text = subLine,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = StudioColors.TextSecondary
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .graphicsLayer {
+                                            scaleX = starScale
+                                            scaleY = starScale
+                                        }
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = starInteraction,
+                                            indication = null,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onToggleFavoritePhotos(listOf(activePhoto))
+                                            }
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (isFav) PhosphorIcons.Fill.Star else PhosphorIcons.Regular.Star,
+                                        contentDescription = if (isFav) "Remove Favorite" else "Favorite",
+                                        tint = if (isFav) FavoriteGold else StudioColors.TextSecondary,
+                                        modifier = Modifier.size(21.dp)
+                                    )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-                            Box(
+                            HorizontalPager(
+                                state = pagerState,
+                                userScrollEnabled = !activePageZoomed,
+                                pageSpacing = 12.dp,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .pointerInput(photo.uri) {
-                                        awaitEachGesture {
-                                            awaitFirstDown(requireUnconsumed = false)
-                                            do {
-                                                val event = awaitPointerEvent()
-                                                val pointerCount = event.changes.count { it.pressed }
-                                                if (pointerCount >= 2 || zoom > 1.01f) {
-                                                    val zoomChange = event.calculateZoom()
-                                                    val panChange = event.calculatePan()
-                                                    val nextZoom = (zoom * zoomChange).coerceIn(1f, 5f)
-                                                    val maxX = (size.width * (nextZoom - 1f)) / 2f
-                                                    val maxY = (size.height * (nextZoom - 1f)) / 2f
-                                                    zoom = nextZoom
-                                                    pan = if (nextZoom <= 1.01f) Offset.Zero else Offset(
-                                                        (pan.x + panChange.x).coerceIn(-maxX, maxX),
-                                                        (pan.y + panChange.y).coerceIn(-maxY, maxY)
-                                                    )
-                                                    event.changes.forEach { it.consume() }
-                                                }
-                                            } while (event.changes.any { it.pressed })
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(photo.uri)
-                                        .crossfade(160)
-                                        .build(),
-                                    contentDescription = photo.displayName,
-                                    contentScale = ContentScale.Fit,
+                            ) { page ->
+                                val pagePhoto = displayedAlbumPhotos[page]
+                                var zoom by remember(pagePhoto.uri) { mutableFloatStateOf(1f) }
+                                var pan by remember(pagePhoto.uri) { mutableStateOf(Offset.Zero) }
+
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .graphicsLayer {
-                                            scaleX = zoom
-                                            scaleY = zoom
-                                            translationX = pan.x
-                                            translationY = pan.y
-                                        }
-                                )
-
-                                photo.dateTakenLabel?.let { dateTaken ->
-                                    Box(
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .pointerInput(pagePhoto.uri) {
+                                            awaitEachGesture {
+                                                awaitFirstDown(requireUnconsumed = false)
+                                                do {
+                                                    val event = awaitPointerEvent()
+                                                    val pointerCount = event.changes.count { it.pressed }
+                                                    if (pointerCount >= 2 || zoom > 1.01f) {
+                                                        val zoomChange = event.calculateZoom()
+                                                        val panChange = event.calculatePan()
+                                                        val nextZoom = (zoom * zoomChange).coerceIn(1f, 5f)
+                                                        val maxX = (size.width * (nextZoom - 1f)) / 2f
+                                                        val maxY = (size.height * (nextZoom - 1f)) / 2f
+                                                        zoom = nextZoom
+                                                        activePageZoomed = nextZoom > 1.02f
+                                                        pan = if (nextZoom <= 1.01f) Offset.Zero else Offset(
+                                                            (pan.x + panChange.x).coerceIn(-maxX, maxX),
+                                                            (pan.y + panChange.y).coerceIn(-maxY, maxY)
+                                                        )
+                                                        event.changes.forEach { it.consume() }
+                                                    }
+                                                } while (event.changes.any { it.pressed })
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(pagePhoto.uri)
+                                            .crossfade(160)
+                                            .build(),
+                                        contentDescription = pagePhoto.displayName,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
-                                            .align(Alignment.TopStart)
-                                            .padding(14.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.58f))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            text = dateTaken,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                            fontWeight = FontWeight.Medium
-                                        )
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                scaleX = zoom
+                                                scaleY = zoom
+                                                translationX = pan.x
+                                                translationY = pan.y
+                                            }
+                                    )
+
+                                    pagePhoto.dateTakenLabel?.let { dateTaken ->
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .padding(14.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.58f))
+                                                .clickable { onOpenPhotoInfo(pagePhoto.uri) }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = dateTaken,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -956,8 +1132,8 @@ fun RetrevniAlbumOverlay(
                                         tint = StudioColors.TextPrimary,
                                         minWidth = 72.dp,
                                         onClick = {
-                                            previewPhoto = null
-                                            onEditPhotos(listOf(photo))
+                                            previewStartIndex = null
+                                            onEditPhotos(listOf(activePhoto))
                                         }
                                     )
                                     FrostedNavActionItem(
@@ -966,7 +1142,7 @@ fun RetrevniAlbumOverlay(
                                         enabled = true,
                                         tint = StudioColors.TextPrimary,
                                         minWidth = 72.dp,
-                                        onClick = { onSharePhotos(listOf(photo)) }
+                                        onClick = { onSharePhotos(listOf(activePhoto)) }
                                     )
                                     FrostedNavActionItem(
                                         icon = PhosphorIcons.Fill.DownloadSimple,
@@ -975,7 +1151,7 @@ fun RetrevniAlbumOverlay(
                                         tint = StudioColors.AccentBlueSoft,
                                         minWidth = 72.dp,
                                         highlightColor = StudioColors.AccentBlue,
-                                        onClick = { onSavePhotos(listOf(photo)) }
+                                        onClick = { onSavePhotos(listOf(activePhoto)) }
                                     )
                                     FrostedNavActionItem(
                                         icon = PhosphorIcons.Fill.Trash,
@@ -986,7 +1162,7 @@ fun RetrevniAlbumOverlay(
                                         highlightColor = StudioColors.Danger,
                                         onClick = {
                                             pendingConfirm = AlbumConfirmAction.DeleteFromAlbum(
-                                                photos = listOf(photo),
+                                                photos = listOf(activePhoto),
                                                 closePreviewOnConfirm = true
                                             )
                                         }
@@ -1060,7 +1236,7 @@ fun RetrevniAlbumOverlay(
                                 is AlbumConfirmAction.DeleteFromAlbum -> {
                                     selectedAlbumIds.clear()
                                     if (action.closePreviewOnConfirm) {
-                                        previewPhoto = null
+                                        previewStartIndex = null
                                     }
                                     // Play slow dust-dissolve animation on the tiles before moving to Recycle Bin
                                     val ids = action.photos.map { it.mediaId }
@@ -1094,6 +1270,63 @@ fun RetrevniAlbumOverlay(
     }
 }
 
+@Composable
+private fun AlbumFilterPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    iconTint: Color = StudioColors.TextSecondary,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val bg by animateColorAsState(
+        targetValue = if (selected) StudioColors.AccentBlue else StudioColors.Surface,
+        animationSpec = tween(180),
+        label = "album_filter_bg"
+    )
+    val border by animateColorAsState(
+        targetValue = if (selected) StudioColors.AccentBlue else StudioColors.Border,
+        animationSpec = tween(180),
+        label = "album_filter_border"
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) Color.White else StudioColors.TextSecondary,
+        animationSpec = tween(180),
+        label = "album_filter_fg"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .springPressScale(interactionSource, pressedScale = 0.90f)
+            .clip(CircleShape)
+            .background(bg)
+            .border(1.dp, border, CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 11.dp, vertical = 5.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) FavoriteGold else iconTint,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = fg
+        )
+    }
+}
+
 private data class DustParticle(
     val startXFrac: Float,
     val startYFrac: Float,
@@ -1104,16 +1337,15 @@ private data class DustParticle(
     val bright: Boolean,
 )
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AlbumGridPhotoTile(
     photo: DevicePhoto,
     isSelected: Boolean,
     isSelectionMode: Boolean,
+    isFavorite: Boolean,
     isDissolving: Boolean,
     isRecentlyRestored: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Dissolve-to-dust animation progress (0f = intact, 1f = completely dissolved)
@@ -1203,10 +1435,7 @@ private fun AlbumGridPhotoTile(
                     color = borderColor,
                     shape = RoundedCornerShape(8.dp)
                 )
-                .combinedClickable(
-                    onClick = onClick,
-                    onLongClick = onLongClick
-                )
+                .clickable(onClick = onClick)
         ) {
             SkeletonPhotoThumbnail(
                 data = photo.uri,
@@ -1253,6 +1482,26 @@ private fun AlbumGridPhotoTile(
                         .fillMaxSize()
                         .background(Color.Black.copy(alpha = 0.28f))
                 )
+            }
+
+            // Starred indicator badge in bottom-right corner
+            if (isFavorite && !isDissolving) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.58f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons.Fill.Star,
+                        contentDescription = "Favorite",
+                        tint = FavoriteGold,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
             }
 
             androidx.compose.animation.AnimatedVisibility(

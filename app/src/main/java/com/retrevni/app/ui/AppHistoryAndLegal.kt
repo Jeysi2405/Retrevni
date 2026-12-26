@@ -25,6 +25,17 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "3.0.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Drag-to-select across photo grids in Select Photos, Albums, and Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Photo Info sheet showing file size, camera model, lens, exposure, and GPS status when tapping date or resolution"),
+                ChangeEntry(ChangeKind.ADDED, "Swipe left and right between photos in Album preview"),
+                ChangeEntry(ChangeKind.ADDED, "Auto-Delete Original toggle in Settings to trash the original after saving"),
+                ChangeEntry(ChangeKind.ADDED, "Quick Camera capture button on the main screen that auto-unmirrors photos losslessly"),
+                ChangeEntry(ChangeKind.ADDED, "Star favorites and Favorites filter in Albums"),
+            )
+        ),
+        VersionChangelog(
             version = "2.7.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.CHANGED, "Moved the light and dark mode toggle beside Settings on the main screen with simple sun and moon icons"),

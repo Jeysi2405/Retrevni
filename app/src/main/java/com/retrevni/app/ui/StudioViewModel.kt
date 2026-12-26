@@ -11,7 +11,9 @@ import com.retrevni.app.engine.FlipSaveResult
 import com.retrevni.app.engine.JpegTransformOp
 import com.retrevni.app.engine.LosslessFlipEngine
 import com.retrevni.app.engine.OrientationMath
+import com.retrevni.app.engine.PhotoExifDetails
 import com.retrevni.app.engine.SaveOptions
+import com.retrevni.app.storage.AlbumFavoritesHelper
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.FilenameFormat
 import com.retrevni.app.storage.GalleryMediaRepository
@@ -102,6 +104,9 @@ data class StudioUiState(
     val albumBanner: String? = null,
     val recentlyRestoredUris: Set<String> = emptySet(),
     val recentlyRestoredNames: Set<String> = emptySet(),
+    val isPhotoInfoOpen: Boolean = false,
+    val isLoadingPhotoInfo: Boolean = false,
+    val photoInfoDetails: PhotoExifDetails? = null,
     val confettiToken: Long = 0L,
     val preferences: UserPreferences = UserPreferences(),
 ) {
@@ -142,6 +147,76 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     fun setStripExifMetadata(strip: Boolean) {
         prefsRepo.setStripExifMetadata(strip)
         _uiState.update { it.copy(preferences = it.preferences.copy(stripExifMetadata = strip)) }
+    }
+
+    fun setAutoDeleteOriginal(enabled: Boolean) {
+        prefsRepo.setAutoDeleteOriginal(enabled)
+        _uiState.update { it.copy(preferences = it.preferences.copy(autoDeleteOriginal = enabled)) }
+    }
+
+    fun toggleFavoritePhotos(photos: List<DevicePhoto>) {
+        if (photos.isEmpty()) return
+        val current = _uiState.value.preferences.favoritePhotoKeys
+        val keys = photos.map { AlbumFavoritesHelper.normalizeKey(it.displayName) }.filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return
+        val allAlreadyFav = keys.all { it in current }
+        val updated = if (allAlreadyFav) current - keys.toSet() else current + keys.toSet()
+        prefsRepo.setFavoriteKeys(updated)
+        _uiState.update { it.copy(preferences = it.preferences.copy(favoritePhotoKeys = updated)) }
+    }
+
+    fun openPhotoInfo(uri: Uri) {
+        _uiState.update {
+            it.copy(
+                isPhotoInfoOpen = true,
+                isLoadingPhotoInfo = true,
+                photoInfoDetails = null
+            )
+        }
+        viewModelScope.launch {
+            val details = runCatching { engine.inspectPhotoExif(uri) }.getOrNull()
+            _uiState.update {
+                it.copy(
+                    isLoadingPhotoInfo = false,
+                    photoInfoDetails = details
+                )
+            }
+        }
+    }
+
+    fun closePhotoInfo() {
+        _uiState.update {
+            it.copy(
+                isPhotoInfoOpen = false,
+                isLoadingPhotoInfo = false,
+                photoInfoDetails = null
+            )
+        }
+    }
+
+    /**
+     * Loads a quick camera capture directly into Single Photo Studio already losslessly unmirrored (HFLIP).
+     */
+    fun loadCapturedPhoto(uri: Uri) {
+        val capturedItem = PhotoItem(
+            id = nextId.getAndIncrement(),
+            uri = uri,
+            displayName = "camera_${System.currentTimeMillis()}.jpg",
+            transform = JpegTransformOp.HFLIP,
+            isSelected = true
+        )
+        _uiState.update { state ->
+            state.copy(
+                photos = listOf(capturedItem),
+                inspectedPhotoId = null,
+                isAlbumOpen = false,
+                isPhotoPickerOpen = false,
+                isSettingsOpen = false,
+                bannerMessage = null,
+                isBannerError = false
+            )
+        }
+        inspectItemsAsync(listOf(capturedItem))
     }
 
     fun setOutputTreeUri(treeUri: Uri) {
@@ -754,7 +829,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
     }
 
-    fun saveSingle(photoId: Long) {
+    fun saveSingle(
+        photoId: Long,
+        onNeedSystemTrashConsent: (List<Uri>) -> Unit = {},
+    ) {
         val target = _uiState.value.photos.firstOrNull { it.id == photoId } ?: return
         if (target.isSaving || !target.isInverted) return
         val prefs = _uiState.value.preferences
@@ -785,6 +863,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                             confettiToken = it.confettiToken + 1L
                         )
                     }
+                    if (prefs.autoDeleteOriginal) {
+                        autoDeleteOriginals(listOf(target.uri), onNeedSystemTrashConsent)
+                    }
                 },
                 onFailure = { error ->
                     val msg = error.message ?: "Save failed"
@@ -797,7 +878,9 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun saveSelectedInverted() {
+    fun saveSelectedInverted(
+        onNeedSystemTrashConsent: (List<Uri>) -> Unit = {},
+    ) {
         val targets = _uiState.value.photos.filter { it.isInverted && it.isSelected && !it.isSaving }
         if (targets.isEmpty() || _uiState.value.batchSaveProgress != null) return
         val prefs = _uiState.value.preferences
@@ -806,6 +889,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
             val total = targets.size
             val completed = AtomicInteger(0)
             val failed = AtomicInteger(0)
+            val savedOriginalUris = java.util.Collections.synchronizedList(ArrayList<Uri>())
 
             _uiState.update {
                 it.copy(
@@ -833,6 +917,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         outcome.fold(
                             onSuccess = { saved ->
+                                savedOriginalUris.add(photo.uri)
                                 updatePhoto(photo.id) {
                                     it.copy(isSaving = false, savedResult = saved, errorMessage = null)
                                 }
@@ -864,6 +949,42 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
                     confettiToken = if (okCount > 0) it.confettiToken + 1L else it.confettiToken
                 )
             }
+
+            if (prefs.autoDeleteOriginal && savedOriginalUris.isNotEmpty()) {
+                autoDeleteOriginals(savedOriginalUris.toList(), onNeedSystemTrashConsent)
+            }
+        }
+    }
+
+    private suspend fun autoDeleteOriginals(
+        uris: List<Uri>,
+        onNeedSystemTrashConsent: (List<Uri>) -> Unit,
+    ) {
+        val ownAuthority = "${appContext.packageName}.fileprovider"
+        val needConsent = ArrayList<Uri>()
+
+        withContext(Dispatchers.IO) {
+            for (uri in uris) {
+                if (uri.authority == ownAuthority) {
+                    runCatching { appContext.contentResolver.delete(uri, null, null) }
+                    continue
+                }
+                if (DocumentsContract.isDocumentUri(appContext, uri)) {
+                    runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, uri) }
+                    continue
+                }
+                if (uri.scheme == "content" && uri.authority == "media") {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        needConsent.add(uri)
+                    } else {
+                        runCatching { appContext.contentResolver.delete(uri, null, null) }
+                    }
+                }
+            }
+        }
+
+        if (needConsent.isNotEmpty()) {
+            onNeedSystemTrashConsent(needConsent)
         }
     }
 

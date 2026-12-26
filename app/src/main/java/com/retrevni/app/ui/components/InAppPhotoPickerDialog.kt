@@ -424,6 +424,7 @@ fun InAppPhotoPickerDialog(
                             )
                         }
                         else -> {
+                            val filteredKeys = remember(filteredPhotos) { filteredPhotos.map { it.uri } }
                             LazyVerticalGrid(
                                 state = gridState,
                                 columns = GridCells.Fixed(columnCount),
@@ -441,6 +442,16 @@ fun InAppPhotoPickerDialog(
                                         scaleX = animatedGridScale
                                         scaleY = animatedGridScale
                                     }
+                                    .dragToSelectGrid(
+                                        gridState = gridState,
+                                        keys = filteredKeys,
+                                        currentSelection = selectedUris.toSet(),
+                                        enabled = filteredKeys.isNotEmpty(),
+                                        onSelectionChanged = { next ->
+                                            selectedUris.clear()
+                                            selectedUris.addAll(next)
+                                        }
+                                    )
                             ) {
                                 items(filteredPhotos, key = { it.mediaId }) { photo ->
                                     val selectionIndex = selectedUris.indexOf(photo.uri)

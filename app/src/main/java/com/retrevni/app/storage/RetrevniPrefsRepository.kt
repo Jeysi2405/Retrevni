@@ -17,11 +17,28 @@ enum class FilenameFormat(val label: String, val example: String) {
     PREFIX_RETREVNI("retrevni_", "retrevni_photo.jpg"),
 }
 
+object AlbumFavoritesHelper {
+    fun normalizeKey(displayName: String): String = displayName.trim().lowercase()
+
+    fun toggle(current: Set<String>, key: String): Set<String> {
+        val clean = normalizeKey(key)
+        if (clean.isEmpty()) return current
+        return if (clean in current) current - clean else current + clean
+    }
+
+    fun isFavorite(favorites: Set<String>, displayName: String): Boolean {
+        val clean = normalizeKey(displayName)
+        return clean.isNotEmpty() && clean in favorites
+    }
+}
+
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val stripExifMetadata: Boolean = false,
+    val autoDeleteOriginal: Boolean = false,
     val outputTreeUri: String? = null,
     val outputFolderDisplayName: String = "Pictures/Retrevni",
+    val favoritePhotoKeys: Set<String> = emptySet(),
 ) {
     val albumTitle: String
         get() = outputFolderDisplayName.substringAfterLast('/').ifBlank { GallerySaver.DEFAULT_ALBUM_NAME }
@@ -39,12 +56,19 @@ class RetrevniPrefsRepository(context: Context) {
         val treeUri = prefs.getString(KEY_OUTPUT_TREE_URI, null)?.takeIf { it.isNotBlank() }
         val display = prefs.getString(KEY_OUTPUT_DISPLAY, null)?.takeIf { it.isNotBlank() }
             ?: "Pictures/${GallerySaver.DEFAULT_ALBUM_NAME}"
+        val favs = prefs.getStringSet(KEY_FAVORITES, emptySet())
+            ?.map { AlbumFavoritesHelper.normalizeKey(it) }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            ?: emptySet()
 
         return UserPreferences(
             themeMode = theme,
             stripExifMetadata = prefs.getBoolean(KEY_STRIP_EXIF, false),
+            autoDeleteOriginal = prefs.getBoolean(KEY_AUTO_DELETE_ORIGINAL, false),
             outputTreeUri = treeUri,
-            outputFolderDisplayName = display
+            outputFolderDisplayName = display,
+            favoritePhotoKeys = favs
         )
     }
 
@@ -54,6 +78,14 @@ class RetrevniPrefsRepository(context: Context) {
 
     fun setStripExifMetadata(strip: Boolean) {
         prefs.edit().putBoolean(KEY_STRIP_EXIF, strip).apply()
+    }
+
+    fun setAutoDeleteOriginal(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_DELETE_ORIGINAL, enabled).apply()
+    }
+
+    fun setFavoriteKeys(keys: Set<String>) {
+        prefs.edit().putStringSet(KEY_FAVORITES, keys.toSet()).apply()
     }
 
     fun setOutputTreeUri(treeUri: Uri): String {
@@ -77,8 +109,10 @@ class RetrevniPrefsRepository(context: Context) {
     companion object {
         private const val KEY_THEME = "theme_mode"
         private const val KEY_STRIP_EXIF = "strip_exif"
+        private const val KEY_AUTO_DELETE_ORIGINAL = "auto_delete_original"
         private const val KEY_OUTPUT_TREE_URI = "output_tree_uri"
         private const val KEY_OUTPUT_DISPLAY = "output_display_name"
+        private const val KEY_FAVORITES = "favorite_photo_keys"
 
         private val invalidFolderChars = Regex("""[\\/:*?"<>|.]""")
 

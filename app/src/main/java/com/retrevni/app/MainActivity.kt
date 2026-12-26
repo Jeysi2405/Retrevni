@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.ThemeMode
@@ -129,6 +130,9 @@ class MainActivity : ComponentActivity() {
                     contract = ActivityResultContracts.StartIntentSenderForResult()
                 ) {
                     studioViewModel.refreshAlbumPhotos()
+                    if (hasAnyPhotoAccess()) {
+                        studioViewModel.refreshDevicePhotos()
+                    }
                 }
 
                 fun requestSystemMediaDelete(uris: List<Uri>) {
@@ -139,6 +143,42 @@ class MainActivity : ComponentActivity() {
                                 IntentSenderRequest.Builder(pendingIntent.intentSender).build()
                             )
                         }
+                    }
+                }
+
+                fun requestSystemMediaTrash(uris: List<Uri>) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && uris.isNotEmpty()) {
+                        runCatching {
+                            val pendingIntent = MediaStore.createTrashRequest(contentResolver, uris, true)
+                            mediaDeleteConsentLauncher.launch(
+                                IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                            )
+                        }
+                    }
+                }
+
+                var pendingCameraCaptureUri by remember { mutableStateOf<Uri?>(null) }
+                val cameraCaptureLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.TakePicture()
+                ) { success ->
+                    val capturedUri = pendingCameraCaptureUri
+                    pendingCameraCaptureUri = null
+                    if (success && capturedUri != null) {
+                        studioViewModel.loadCapturedPhoto(capturedUri)
+                    }
+                }
+
+                fun launchQuickCamera() {
+                    runCatching {
+                        val cameraDir = File(cacheDir, "camera").apply { mkdirs() }
+                        val photoFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")
+                        val uri = FileProvider.getUriForFile(
+                            this,
+                            "${packageName}.fileprovider",
+                            photoFile
+                        )
+                        pendingCameraCaptureUri = uri
+                        cameraCaptureLauncher.launch(uri)
                     }
                 }
 
@@ -207,6 +247,7 @@ class MainActivity : ComponentActivity() {
                             photoAccessLauncher.launch(requiredPhotoPermissions())
                         }
                     },
+                    onCaptureCamera = { launchQuickCamera() },
                     onRequestPhotoAccess = {
                         photoAccessLauncher.launch(requiredPhotoPermissions())
                     },
@@ -249,14 +290,35 @@ class MainActivity : ComponentActivity() {
                     onEmptyBin = {
                         studioViewModel.emptyRecycleBin()
                     },
+                    onToggleFavoritePhotos = { photos ->
+                        studioViewModel.toggleFavoritePhotos(photos)
+                    },
+                    onOpenPhotoInfo = { uri ->
+                        studioViewModel.openPhotoInfo(uri)
+                    },
+                    onClosePhotoInfo = {
+                        studioViewModel.closePhotoInfo()
+                    },
                     onApplyTransform = { id, op -> studioViewModel.applyTransform(id, op) },
                     onResetTransform = { id -> studioViewModel.resetTransform(id) },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onTogglePhotoSelection = { id -> studioViewModel.togglePhotoSelection(id) },
                     onInvertAllRemaining = { studioViewModel.invertAllRemaining() },
                     onUndoSelectedInverted = { studioViewModel.undoSelectedInverted() },
-                    onSaveSingle = { id -> runWithSavePermission { studioViewModel.saveSingle(id) } },
-                    onSaveSelected = { runWithSavePermission { studioViewModel.saveSelectedInverted() } },
+                    onSaveSingle = { id ->
+                        runWithSavePermission {
+                            studioViewModel.saveSingle(id) { needTrash ->
+                                requestSystemMediaTrash(needTrash)
+                            }
+                        }
+                    },
+                    onSaveSelected = {
+                        runWithSavePermission {
+                            studioViewModel.saveSelectedInverted { needTrash ->
+                                requestSystemMediaTrash(needTrash)
+                            }
+                        }
+                    },
                     onRemovePhoto = { id -> studioViewModel.removePhoto(id) },
                     onClearAll = { studioViewModel.clearAll() },
                     onInspectPhoto = { id -> studioViewModel.openInspect(id) },
@@ -265,6 +327,7 @@ class MainActivity : ComponentActivity() {
                     onCloseSettings = { studioViewModel.closeSettings() },
                     onSelectThemeMode = { mode -> studioViewModel.setThemeMode(mode) },
                     onToggleStripExif = { strip -> studioViewModel.setStripExifMetadata(strip) },
+                    onToggleAutoDeleteOriginal = { enabled -> studioViewModel.setAutoDeleteOriginal(enabled) },
                     onChooseOutputFolder = { outputFolderPickerLauncher.launch(null) },
                     onResetOutputFolder = { studioViewModel.resetOutputFolderToDefault() },
                     onCheckUpdates = { studioViewModel.checkForUpdates() },

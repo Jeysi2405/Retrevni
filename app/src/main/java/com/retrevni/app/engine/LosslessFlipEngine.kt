@@ -388,6 +388,114 @@ class LosslessFlipEngine(private val context: Context) {
         }
     }
 
+    suspend fun inspectPhotoExif(uri: Uri): PhotoExifDetails = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val displayName = queryDisplayName(uri) ?: "photo.jpg"
+        val fileSizeBytes = queryFileSize(uri)
+        val mimeType = resolver.getType(uri)
+
+        val header = ByteArray(16)
+        val headerRead = resolver.openInputStream(uri)?.use { it.read(header) } ?: 0
+        val format = ImageFormatDetector.detect(
+            headerBytes = if (headerRead > 0) header.copyOf(headerRead) else ByteArray(0),
+            mimeType = mimeType
+        )
+
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+
+        var exifOrientation = ExifInterface.ORIENTATION_NORMAL
+        var exifDateMillis = 0L
+        var make: String? = null
+        var model: String? = null
+        var lens: String? = null
+        var focalLength: String? = null
+        var aperture: String? = null
+        var shutter: String? = null
+        var iso: String? = null
+        var hasGps = false
+        var software: String? = null
+
+        runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                val exif = ExifInterface(input)
+                exifOrientation = exif.getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+                val rawDate = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME_DIGITIZED)
+                    ?: exif.getAttribute(ExifInterface.TAG_DATETIME)
+                if (!rawDate.isNullOrBlank()) {
+                    exifDateMillis = parseExifDateMillis(rawDate)
+                }
+                make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()?.takeIf { it.isNotEmpty() }
+                model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.takeIf { it.isNotEmpty() }
+                lens = exif.getAttribute(ExifInterface.TAG_LENS_MODEL)?.trim()?.takeIf { it.isNotEmpty() }
+                focalLength = PhotoInfoFormatter.formatFocalLength(
+                    exif.getAttribute(ExifInterface.TAG_FOCAL_LENGTH)
+                )
+                aperture = PhotoInfoFormatter.formatAperture(
+                    exif.getAttribute(ExifInterface.TAG_F_NUMBER)
+                        ?: exif.getAttribute(ExifInterface.TAG_APERTURE_VALUE)
+                )
+                shutter = PhotoInfoFormatter.formatShutterSpeed(
+                    exif.getAttribute(ExifInterface.TAG_EXPOSURE_TIME)
+                )
+                iso = (exif.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY)
+                    ?: exif.getAttribute(ExifInterface.TAG_ISO_SPEED))
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                hasGps = exif.latLong != null ||
+                    !exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE).isNullOrBlank()
+                software = exif.getAttribute(ExifInterface.TAG_SOFTWARE)?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        }
+
+        val dateTakenMillis = if (exifDateMillis > 0L) exifDateMillis else queryDateTakenMillis(uri)
+        val (width, height) = OrientationMath.displayDimensions(
+            rawWidth = options.outWidth.coerceAtLeast(0),
+            rawHeight = options.outHeight.coerceAtLeast(0),
+            exifOrientation = exifOrientation
+        )
+
+        PhotoExifDetails(
+            displayName = displayName,
+            width = width,
+            height = height,
+            fileSizeBytes = fileSizeBytes,
+            formatLabel = format.extension.uppercase(),
+            dateTakenMillis = dateTakenMillis,
+            cameraMake = make,
+            cameraModel = model,
+            lensModel = lens,
+            focalLength = focalLength,
+            aperture = aperture,
+            shutterSpeed = shutter,
+            iso = iso,
+            hasGps = hasGps,
+            software = software
+        )
+    }
+
+    private fun queryFileSize(uri: Uri): Long {
+        val queried = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else 0L
+            } ?: 0L
+        }.getOrDefault(0L)
+        if (queried > 0L) return queried
+        return runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: 0L
+        }.getOrDefault(0L).coerceAtLeast(0L)
+    }
+
     private fun queryDisplayName(uri: Uri): String? {
         return runCatching {
             context.contentResolver.query(
