@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -79,9 +80,12 @@ import com.adamglin.phosphoricons.fill.Images
 import com.adamglin.phosphoricons.regular.ArrowLeft
 import com.adamglin.phosphoricons.regular.CaretDown
 import com.adamglin.phosphoricons.regular.Check
+import com.adamglin.phosphoricons.regular.Images
 import com.adamglin.phosphoricons.regular.X
 import com.retrevni.app.storage.DevicePhoto
 import com.retrevni.app.storage.GalleryBucketBuilder
+import com.retrevni.app.storage.PhotoDateGrouping
+import com.retrevni.app.storage.PhotoGridEntry
 import com.retrevni.app.ui.theme.StudioColors
 import kotlinx.coroutines.delay
 
@@ -415,16 +419,24 @@ fun InAppPhotoPickerDialog(
                             )
                         }
                         filteredPhotos.isEmpty() -> {
-                            Text(
-                                text = "No Photos",
-                                color = StudioColors.TextSecondary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
+                            EmptyStateBadge(
+                                icon = PhosphorIcons.Regular.Images,
+                                label = "No Photos",
                                 modifier = Modifier.align(Alignment.Center)
                             )
                         }
                         else -> {
-                            val filteredKeys = remember(filteredPhotos) { filteredPhotos.map { it.uri } }
+                            val groupedEntries = remember(filteredPhotos) {
+                                PhotoDateGrouping.groupPhotos(filteredPhotos)
+                            }
+                            val flatKeys = remember(groupedEntries) {
+                                groupedEntries.map { entry ->
+                                    when (entry) {
+                                        is PhotoGridEntry.Header -> null
+                                        is PhotoGridEntry.Item -> entry.photo.uri
+                                    }
+                                }
+                            }
                             LazyVerticalGrid(
                                 state = gridState,
                                 columns = GridCells.Fixed(columnCount),
@@ -444,119 +456,157 @@ fun InAppPhotoPickerDialog(
                                     }
                                     .dragToSelectGrid(
                                         gridState = gridState,
-                                        keys = filteredKeys,
+                                        keys = flatKeys,
                                         currentSelection = selectedUris.toSet(),
-                                        enabled = filteredKeys.isNotEmpty(),
+                                        enabled = flatKeys.isNotEmpty(),
                                         onSelectionChanged = { next ->
                                             selectedUris.clear()
                                             selectedUris.addAll(next)
                                         }
                                     )
                             ) {
-                                items(filteredPhotos, key = { it.mediaId }) { photo ->
-                                    val selectionIndex = selectedUris.indexOf(photo.uri)
-                                    val isSelected = selectionIndex >= 0
-                                    val tileScale by animateFloatAsState(
-                                        targetValue = if (isSelected) 0.93f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        ),
-                                        label = "picker_tile_scale"
-                                    )
-                                    val badgeScale by animateFloatAsState(
-                                        targetValue = if (isSelected) 1.12f else 1f,
-                                        animationSpec = spring(
-                                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                                            stiffness = Spring.StiffnessMedium
-                                        ),
-                                        label = "picker_badge_scale"
-                                    )
-                                    val tileBorder by animateColorAsState(
-                                        targetValue = if (isSelected) StudioColors.AccentBlue else Color.Transparent,
-                                        animationSpec = tween(180),
-                                        label = "picker_tile_border"
-                                    )
-
-                                    Box(
-                                        modifier = Modifier
-                                            .animateItem(
-                                                placementSpec = spring(
-                                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                                    stiffness = Spring.StiffnessLow
-                                                )
-                                            )
-                                            .fillMaxWidth()
-                                            .aspectRatio(1f)
-                                            .graphicsLayer {
-                                                scaleX = tileScale
-                                                scaleY = tileScale
-                                            }
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(StudioColors.Surface)
-                                            .border(
-                                                width = if (isSelected) 2.dp else 0.dp,
-                                                color = tileBorder,
-                                                shape = RoundedCornerShape(6.dp)
-                                            )
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                if (isSelected) {
-                                                    selectedUris.remove(photo.uri)
-                                                } else {
-                                                    selectedUris.add(photo.uri)
-                                                }
-                                            }
-                                    ) {
-                                        SkeletonPhotoThumbnail(
-                                            data = photo.uri,
-                                            contentDescription = photo.displayName,
-                                            thumbnailSizePx = thumbSizePx,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-
-                                        if (isSelected) {
-                                            Box(
+                                items(
+                                    items = groupedEntries,
+                                    key = { it.gridKey },
+                                    span = { entry ->
+                                        when (entry) {
+                                            is PhotoGridEntry.Header -> GridItemSpan(maxLineSpan)
+                                            is PhotoGridEntry.Item -> GridItemSpan(1)
+                                        }
+                                    }
+                                ) { entry ->
+                                    when (entry) {
+                                        is PhotoGridEntry.Header -> {
+                                            Text(
+                                                text = entry.label,
+                                                color = StudioColors.TextPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(Color.Black.copy(alpha = 0.28f))
+                                                    .fillMaxWidth()
+                                                    .padding(start = 6.dp, end = 6.dp, top = 12.dp, bottom = 6.dp)
                                             )
                                         }
-
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(if (columnCount >= 5) 4.dp else 6.dp)
-                                                .size(if (columnCount >= 5) 18.dp else 21.dp)
-                                                .graphicsLayer {
-                                                    scaleX = badgeScale
-                                                    scaleY = badgeScale
-                                                }
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (isSelected) StudioColors.AccentBlue
-                                                    else Color.Black.copy(alpha = 0.42f)
-                                                )
-                                                .border(
-                                                    width = 1.25.dp,
-                                                    color = if (isSelected) StudioColors.AccentBlue
-                                                    else Color.White.copy(alpha = 0.65f),
-                                                    shape = CircleShape
+                                        is PhotoGridEntry.Item -> {
+                                            val photo = entry.photo
+                                            val selectionIndex = selectedUris.indexOf(photo.uri)
+                                            val isSelected = selectionIndex >= 0
+                                            val tileScale by animateFloatAsState(
+                                                targetValue = if (isSelected) 0.93f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
                                                 ),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isSelected) {
-                                                Text(
-                                                    text = "${selectionIndex + 1}",
-                                                    color = StudioColors.AccentWhite,
-                                                    fontSize = if (columnCount >= 5) 9.sp else 10.sp,
-                                                    fontWeight = FontWeight.Bold
+                                                label = "picker_tile_scale"
+                                            )
+                                            val badgeScale by animateFloatAsState(
+                                                targetValue = if (isSelected) 1.12f else 1f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                    stiffness = Spring.StiffnessMedium
+                                                ),
+                                                label = "picker_badge_scale"
+                                            )
+                                            val tileBorder by animateColorAsState(
+                                                targetValue = if (isSelected) StudioColors.AccentBlue else Color.Transparent,
+                                                animationSpec = tween(180),
+                                                label = "picker_tile_border"
+                                            )
+
+                                            Box(
+                                                modifier = Modifier
+                                                    .animateItem(
+                                                        placementSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                            stiffness = Spring.StiffnessLow
+                                                        )
+                                                    )
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f)
+                                                    .graphicsLayer {
+                                                        scaleX = tileScale
+                                                        scaleY = tileScale
+                                                    }
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(StudioColors.Surface)
+                                                    .border(
+                                                        width = if (isSelected) 2.dp else 0.dp,
+                                                        color = tileBorder,
+                                                        shape = RoundedCornerShape(6.dp)
+                                                    )
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        if (isSelected) {
+                                                            selectedUris.remove(photo.uri)
+                                                        } else {
+                                                            selectedUris.add(photo.uri)
+                                                        }
+                                                    }
+                                            ) {
+                                                SkeletonPhotoThumbnail(
+                                                    data = photo.uri,
+                                                    contentDescription = photo.displayName,
+                                                    thumbnailSizePx = thumbSizePx,
+                                                    modifier = Modifier.fillMaxSize()
                                                 )
+
+                                                if (isSelected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .background(Color.Black.copy(alpha = 0.28f))
+                                                    )
+                                                }
+
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(if (columnCount >= 5) 4.dp else 6.dp)
+                                                        .size(if (columnCount >= 5) 18.dp else 21.dp)
+                                                        .graphicsLayer {
+                                                            scaleX = badgeScale
+                                                            scaleY = badgeScale
+                                                        }
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isSelected) StudioColors.AccentBlue
+                                                            else Color.Black.copy(alpha = 0.42f)
+                                                        )
+                                                        .border(
+                                                            width = 1.25.dp,
+                                                            color = if (isSelected) StudioColors.AccentBlue
+                                                            else Color.White.copy(alpha = 0.65f),
+                                                            shape = CircleShape
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    if (isSelected) {
+                                                        Text(
+                                                            text = "${selectionIndex + 1}",
+                                                            color = StudioColors.AccentWhite,
+                                                            fontSize = if (columnCount >= 5) 9.sp else 10.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
+
+                            GridFastScroller(
+                                gridState = gridState,
+                                totalItemCount = groupedEntries.size,
+                                sectionLabelForIndex = { idx ->
+                                    when (val entry = groupedEntries.getOrNull(idx)) {
+                                        is PhotoGridEntry.Header -> entry.label
+                                        is PhotoGridEntry.Item -> entry.sectionLabel
+                                        null -> null
+                                    }
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
 

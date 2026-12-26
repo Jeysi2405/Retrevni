@@ -21,6 +21,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,10 +33,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -76,8 +79,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
 import com.adamglin.phosphoricons.Regular
@@ -157,6 +163,7 @@ fun StudioScreen(
     onResetTransform: (Long) -> Unit,
     onToggleInvert: (Long) -> Unit,
     onTogglePhotoSelection: (Long) -> Unit,
+    onApplyBatchTransform: (JpegTransformOp) -> Unit,
     onInvertAllRemaining: () -> Unit,
     onUndoSelectedInverted: () -> Unit,
     onSaveSingle: (Long) -> Unit,
@@ -276,6 +283,10 @@ fun StudioScreen(
                             onUndoSingle = { id ->
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onResetTransform(id)
+                            },
+                            onApplyBatchTransform = { op ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onApplyBatchTransform(op)
                             },
                             onInvertAll = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -566,92 +577,100 @@ private fun EmptyStudioHome(
                 )
             }
 
-            val albumInteraction = remember { MutableInteractionSource() }
-            val albumPressed by albumInteraction.collectIsPressedAsState()
-            val albumIconScale by animateFloatAsState(
-                targetValue = if (albumPressed) 1.18f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "home_album_icon_scale"
-            )
-
-            Button(
-                onClick = onOpenAlbum,
-                interactionSource = albumInteraction,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.PrimaryButtonBg,
-                    contentColor = StudioColors.PrimaryButtonFg
-                ),
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .staggeredPopEntrance(delayMillis = 100, slideOffsetPx = 28f)
-                    .springPressScale(albumInteraction, pressedScale = 0.93f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.Images,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer {
-                            scaleX = albumIconScale
-                            scaleY = albumIconScale
-                        }
+                val albumInteraction = remember { MutableInteractionSource() }
+                val albumPressed by albumInteraction.collectIsPressedAsState()
+                val albumIconScale by animateFloatAsState(
+                    targetValue = if (albumPressed) 1.18f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "home_album_icon_scale"
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Album",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 16.sp
-                )
-            }
 
-            val cameraInteraction = remember { MutableInteractionSource() }
-            val cameraPressed by cameraInteraction.collectIsPressedAsState()
-            val cameraIconScale by animateFloatAsState(
-                targetValue = if (cameraPressed) 1.18f else 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                label = "home_camera_icon_scale"
-            )
-
-            Button(
-                onClick = onCaptureCamera,
-                interactionSource = cameraInteraction,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StudioColors.PrimaryButtonBg,
-                    contentColor = StudioColors.PrimaryButtonFg
-                ),
-                contentPadding = PaddingValues(horizontal = 28.dp, vertical = 16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .staggeredPopEntrance(delayMillis = 160, slideOffsetPx = 28f)
-                    .springPressScale(cameraInteraction, pressedScale = 0.93f)
-            ) {
-                Icon(
-                    imageVector = PhosphorIcons.Regular.Camera,
-                    contentDescription = null,
+                OutlinedButton(
+                    onClick = onOpenAlbum,
+                    interactionSource = albumInteraction,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = StudioColors.Surface,
+                        contentColor = StudioColors.TextPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                     modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer {
-                            scaleX = cameraIconScale
-                            scaleY = cameraIconScale
-                        }
+                        .weight(1f)
+                        .height(54.dp)
+                        .staggeredPopEntrance(delayMillis = 100, slideOffsetPx = 28f)
+                        .springPressScale(albumInteraction, pressedScale = 0.93f)
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons.Regular.Images,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                scaleX = albumIconScale
+                                scaleY = albumIconScale
+                            }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Album",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontSize = 15.sp
+                    )
+                }
+
+                val cameraInteraction = remember { MutableInteractionSource() }
+                val cameraPressed by cameraInteraction.collectIsPressedAsState()
+                val cameraIconScale by animateFloatAsState(
+                    targetValue = if (cameraPressed) 1.18f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    ),
+                    label = "home_camera_icon_scale"
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Camera",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontSize = 16.sp
-                )
+
+                OutlinedButton(
+                    onClick = onCaptureCamera,
+                    interactionSource = cameraInteraction,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = StudioColors.Surface,
+                        contentColor = StudioColors.TextPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                        .staggeredPopEntrance(delayMillis = 150, slideOffsetPx = 28f)
+                        .springPressScale(cameraInteraction, pressedScale = 0.93f)
+                ) {
+                    Icon(
+                        imageVector = PhosphorIcons.Regular.Camera,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(19.dp)
+                            .graphicsLayer {
+                                scaleX = cameraIconScale
+                                scaleY = cameraIconScale
+                            }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Camera",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontSize = 15.sp
+                    )
+                }
             }
         }
 
@@ -971,32 +990,108 @@ private fun SplitCompareSliderRow(
     onFractionChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    val haptic = LocalHapticFeedback.current
+    var wasSnappedCenter by remember { mutableStateOf(abs(fraction - 0.5f) < 0.015f) }
+    val clamped = fraction.coerceIn(0.05f, 0.95f)
+    val percent = (clamped * 100f).roundToInt()
+
+    fun updateWithCenterDetent(raw: Float) {
+        val bounded = raw.coerceIn(0.05f, 0.95f)
+        val inCenterZone = abs(bounded - 0.5f) <= 0.022f
+        val snapped = if (inCenterZone) 0.5f else bounded
+        if (inCenterZone && !wasSnappedCenter) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+        wasSnappedCenter = inCenterZone
+        onFractionChange(snapped)
+    }
+
+    Column(
+        modifier = modifier.padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "Before",
-            style = MaterialTheme.typography.labelSmall,
-            color = StudioColors.TextSecondary
-        )
-        Slider(
-            value = fraction,
-            onValueChange = onFractionChange,
-            valueRange = 0.05f..0.95f,
-            colors = SliderDefaults.colors(
-                thumbColor = StudioColors.AccentBlue,
-                activeTrackColor = StudioColors.AccentBlue,
-                inactiveTrackColor = StudioColors.Border
-            ),
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = "After",
-            style = MaterialTheme.typography.labelSmall,
-            color = StudioColors.AccentBlueSoft
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Before",
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioColors.TextSecondary
+            )
+            Text(
+                text = "$percent%",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (percent == 50) StudioColors.AccentBlueSoft else StudioColors.TextPrimary
+            )
+            Text(
+                text = "After",
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioColors.AccentBlueSoft
+            )
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(CircleShape)
+                .background(StudioColors.Surface)
+                .border(1.dp, StudioColors.Border, CircleShape)
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        updateWithCenterDetent(offset.x / w)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        updateWithCenterDetent(change.position.x / w)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            val trackW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val thumbSizePx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+            val usablePx = (trackW - thumbSizePx - 10f).coerceAtLeast(1f)
+            val normalized = ((clamped - 0.05f) / 0.90f).coerceIn(0f, 1f)
+            val thumbX = (5f + usablePx * normalized).roundToInt()
+
+            // Active blue fill segment
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .background(StudioColors.AccentBlue.copy(alpha = 0.22f))
+            )
+
+            // Center 50% detent tick
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .width(2.dp)
+                    .height(14.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (percent == 50) StudioColors.AccentBlueSoft
+                        else StudioColors.TextSecondary.copy(alpha = 0.40f)
+                    )
+            )
+
+            // Sleek draggable pill thumb
+            Box(
+                modifier = Modifier
+                    .offset { IntOffset(thumbX, 0) }
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(StudioColors.AccentBlue)
+                    .border(2.dp, Color.White, CircleShape)
+            )
+        }
     }
 }
 
@@ -1416,6 +1511,7 @@ private fun BatchPhotoStudio(
     onOpenSettings: () -> Unit,
     onTileClick: (PhotoItem) -> Unit,
     onUndoSingle: (Long) -> Unit,
+    onApplyBatchTransform: (JpegTransformOp) -> Unit,
     onInvertAll: () -> Unit,
     onUndoSelected: () -> Unit,
     onSaveSelected: () -> Unit,
@@ -1536,9 +1632,34 @@ private fun BatchPhotoStudio(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Batch Mode Tool Bar: Flip V & Rotate across selected/all photos
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ToolGridButton(
+                    icon = PhosphorIcons.Regular.FlipVertical,
+                    label = "Flip V",
+                    active = false,
+                    enabled = !uiState.isSavingAny,
+                    iconMotion = ToolIconMotion.FLIP_V,
+                    onClick = { onApplyBatchTransform(JpegTransformOp.VFLIP) },
+                    modifier = Modifier.weight(1f)
+                )
+                ToolGridButton(
+                    icon = PhosphorIcons.Regular.ArrowClockwise,
+                    label = "Rotate",
+                    active = false,
+                    enabled = !uiState.isSavingAny,
+                    iconMotion = ToolIconMotion.ROTATE_90,
+                    onClick = { onApplyBatchTransform(JpegTransformOp.ROT90) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
             if (multiInvertedMode) {
                 val undoInteraction = remember { MutableInteractionSource() }
                 OutlinedButton(

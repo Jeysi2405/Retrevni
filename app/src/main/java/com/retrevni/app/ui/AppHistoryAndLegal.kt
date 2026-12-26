@@ -25,6 +25,18 @@ object AppHistoryAndLegal {
 
     val fullChangelog: List<VersionChangelog> = listOf(
         VersionChangelog(
+            version = "3.3.0",
+            entries = listOf(
+                ChangeEntry(ChangeKind.ADDED, "Date section headers (Today, Yesterday, Month) and draggable fast scroller in Select Photos and Albums"),
+                ChangeEntry(ChangeKind.ADDED, "Double-tap to zoom in photo previews and swipe-down gesture to dismiss Album preview"),
+                ChangeEntry(ChangeKind.ADDED, "Custom pill Split-Compare scrubber with live percentage readout and 50% center snap detent"),
+                ChangeEntry(ChangeKind.ADDED, "Outlined Phosphor empty-state icons across Select Photos, Albums, Favorites, and Recycle Bin"),
+                ChangeEntry(ChangeKind.ADDED, "Batch mode Flip V and Rotate tools matching single-photo style"),
+                ChangeEntry(ChangeKind.CHANGED, "Kept Select Photos full-width on the home screen with Album and Camera side-by-side below it"),
+                ChangeEntry(ChangeKind.CHANGED, "Made Favorite and Select All compact outlined icon buttons in Albums and Recycle Bin selection headers"),
+            )
+        ),
+        VersionChangelog(
             version = "3.0.0",
             entries = listOf(
                 ChangeEntry(ChangeKind.ADDED, "Drag-to-select across photo grids in Select Photos, Albums, and Recycle Bin"),

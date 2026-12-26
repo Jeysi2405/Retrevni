@@ -27,4 +27,17 @@ class DragSelectHelperTest {
         )
         assertEquals(listOf(10L), backwardUnselect)
     }
+
+    @Test
+    fun dragRangeSkipsNullHeaderSlots() {
+        val keysWithHeaders = listOf<Long?>(null, 10L, 20L, null, 30L)
+        val selected = DragSelectHelper.computeUpdatedSelection(
+            initialSelection = emptySet(),
+            selectMode = true,
+            startIndex = 1,
+            currentIndex = 4,
+            allKeys = keysWithHeaders
+        )
+        assertEquals(listOf(10L, 20L, 30L), selected)
+    }
 }

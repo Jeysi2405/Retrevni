@@ -19,7 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 /**
- * Pure range-selection math for drag-to-select across photo grids.
+ * Pure range-selection math for drag-to-select across photo grids (including grids with section headers).
+ * Null entries in [allKeys] represent non-selectable items (such as date headers) and are skipped safely.
  */
 object DragSelectHelper {
 
@@ -28,7 +29,7 @@ object DragSelectHelper {
         selectMode: Boolean,
         startIndex: Int,
         currentIndex: Int,
-        allKeys: List<T>,
+        allKeys: List<T?>,
     ): List<T> {
         if (allKeys.isEmpty() || startIndex !in allKeys.indices || currentIndex !in allKeys.indices) {
             return initialSelection.toList()
@@ -37,7 +38,7 @@ object DragSelectHelper {
         val high = maxOf(startIndex, currentIndex)
         val result = LinkedHashSet(initialSelection)
         for (idx in low..high) {
-            val key = allKeys[idx]
+            val key = allKeys[idx] ?: continue
             if (selectMode) {
                 result.add(key)
             } else {
@@ -49,12 +50,13 @@ object DragSelectHelper {
 }
 
 /**
- * Enables smooth long-press + drag range selection across any [LazyGridState] grid,
+ * Enables smooth long-press + drag range selection across any [LazyGridState] grid
+ * (including date-grouped grids where header slots have null keys),
  * with automatic edge scrolling when the finger approaches the top or bottom of the viewport.
  */
 fun <T> Modifier.dragToSelectGrid(
     gridState: LazyGridState,
-    keys: List<T>,
+    keys: List<T?>,
     currentSelection: Set<T>,
     enabled: Boolean = true,
     onSelectionChanged: (List<T>) -> Unit,
@@ -102,11 +104,12 @@ fun <T> Modifier.dragToSelectGrid(
                 val hit = hitIndexAt(startOffset) ?: return@detectDragGesturesAfterLongPress
                 val currentKeys = latestKeys
                 if (hit !in currentKeys.indices) return@detectDragGesturesAfterLongPress
+                val hitKey = currentKeys[hit] ?: return@detectDragGesturesAfterLongPress
 
                 initialSnapshot = latestSelection.toSet()
                 startIndex = hit
                 lastIndex = hit
-                selectMode = currentKeys[hit] !in initialSnapshot
+                selectMode = hitKey !in initialSnapshot
 
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 latestOnChanged(
@@ -135,7 +138,9 @@ fun <T> Modifier.dragToSelectGrid(
                 val hit = hitIndexAt(pos) ?: return@detectDragGesturesAfterLongPress
                 if (hit != lastIndex && hit in latestKeys.indices) {
                     lastIndex = hit
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    if (latestKeys[hit] != null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     latestOnChanged(
                         DragSelectHelper.computeUpdatedSelection(
                             initialSelection = initialSnapshot,

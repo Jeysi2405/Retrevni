@@ -303,6 +303,7 @@ class MainActivity : ComponentActivity() {
                     onResetTransform = { id -> studioViewModel.resetTransform(id) },
                     onToggleInvert = { id -> studioViewModel.toggleInvert(id) },
                     onTogglePhotoSelection = { id -> studioViewModel.togglePhotoSelection(id) },
+                    onApplyBatchTransform = { op -> studioViewModel.applyTransformToBatch(op) },
                     onInvertAllRemaining = { studioViewModel.invertAllRemaining() },
                     onUndoSelectedInverted = { studioViewModel.undoSelectedInverted() },
                     onSaveSingle = { id ->

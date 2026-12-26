@@ -640,3 +640,42 @@ private fun PremiumSkeletonShimmer(
         )
     }
 }
+
+/**
+ * Minimal centered empty-state graphic with an outlined icon circle and crisp label.
+ */
+@Composable
+fun EmptyStateBadge(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier.staggeredPopEntrance(delayMillis = 30, slideOffsetPx = 18f)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(StudioColors.Surface)
+                .border(1.dp, StudioColors.Border, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = StudioColors.TextSecondary,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = label,
+            color = StudioColors.TextSecondary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}

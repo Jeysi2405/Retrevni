@@ -5,6 +5,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -164,35 +168,49 @@ fun FlipCardPhoto(
             .clip(shape)
             .then(
                 if (zoomEnabled && !showSplit) {
-                    Modifier.pointerInput(uri, transformOp) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val event = awaitPointerEvent()
-                                val pointerCount = event.changes.count { it.pressed }
-                                if (pointerCount >= 2 || zoomScale > 1.01f) {
-                                    val zoomChange = event.calculateZoom()
-                                    val panChange = event.calculatePan()
-                                    val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 5f)
-                                    val maxX = (size.width * (nextZoom - 1f)) / 2f
-                                    val maxY = (size.height * (nextZoom - 1f)) / 2f
-                                    val nextPan = if (nextZoom <= 1.01f) {
-                                        Offset.Zero
+                    Modifier
+                        .pointerInput(uri, transformOp) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (zoomScale > 1.15f) {
+                                        zoomScale = 1f
+                                        panOffset = Offset.Zero
                                     } else {
-                                        Offset(
-                                            x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
-                                            y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
-                                        )
-                                    }
-                                    zoomScale = nextZoom
-                                    panOffset = nextPan
-                                    if (pointerCount >= 2 || nextZoom > 1.01f) {
-                                        event.changes.forEach { it.consume() }
+                                        zoomScale = 2.5f
+                                        panOffset = Offset.Zero
                                     }
                                 }
-                            } while (event.changes.any { it.pressed })
+                            )
                         }
-                    }
+                        .pointerInput(uri, transformOp) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                do {
+                                    val event = awaitPointerEvent()
+                                    val pointerCount = event.changes.count { it.pressed }
+                                    if (pointerCount >= 2 || zoomScale > 1.01f) {
+                                        val zoomChange = event.calculateZoom()
+                                        val panChange = event.calculatePan()
+                                        val nextZoom = (zoomScale * zoomChange).coerceIn(1f, 5f)
+                                        val maxX = (size.width * (nextZoom - 1f)) / 2f
+                                        val maxY = (size.height * (nextZoom - 1f)) / 2f
+                                        val nextPan = if (nextZoom <= 1.01f) {
+                                            Offset.Zero
+                                        } else {
+                                            Offset(
+                                                x = (panOffset.x + panChange.x).coerceIn(-maxX, maxX),
+                                                y = (panOffset.y + panChange.y).coerceIn(-maxY, maxY)
+                                            )
+                                        }
+                                        zoomScale = nextZoom
+                                        panOffset = nextPan
+                                        if (pointerCount >= 2 || nextZoom > 1.01f) {
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                            }
+                        }
                 } else {
                     Modifier
                 }
@@ -202,6 +220,31 @@ fun FlipCardPhoto(
         val boxH = maxHeight
         val boxWPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
 
+        val smoothZoom by animateFloatAsState(
+            targetValue = zoomScale,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "photo_double_tap_zoom"
+        )
+        val smoothPanX by animateFloatAsState(
+            targetValue = panOffset.x,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "photo_double_tap_pan_x"
+        )
+        val smoothPanY by animateFloatAsState(
+            targetValue = panOffset.y,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "photo_double_tap_pan_y"
+        )
+
         val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && veilAlpha > 0.01f) {
             Modifier.blur(radius = blurRadiusDp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
         } else {
@@ -209,10 +252,10 @@ fun FlipCardPhoto(
         }
 
         val zoomModifier = Modifier.graphicsLayer {
-            scaleX = zoomScale
-            scaleY = zoomScale
-            translationX = panOffset.x
-            translationY = panOffset.y
+            scaleX = smoothZoom
+            scaleY = smoothZoom
+            translationX = smoothPanX
+            translationY = smoothPanY
         }
 
         if (showSplit) {

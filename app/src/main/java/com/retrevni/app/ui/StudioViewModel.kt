@@ -419,6 +419,69 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Composes a lossless D4 transform (VFLIP, ROT90, etc.) across batch photos:
+     * targets selected inverted photos when in multi-inverted mode, or all photos otherwise.
+     */
+    fun applyTransformToBatch(op: JpegTransformOp) {
+        val state = _uiState.value
+        val multiInverted = state.invertedCount > 1
+        val targets = if (multiInverted) {
+            state.photos.filter { it.isInverted && it.isSelected && !it.isSaving }
+        } else {
+            state.photos.filter { !it.isSaving }
+        }
+        if (targets.isEmpty()) return
+
+        _uiState.update { it.copy(bannerMessage = null, isBannerError = false) }
+        val targetIds = targets.map { it.id }.toSet()
+
+        viewModelScope.launch {
+            val cascadeLimit = 12
+            val cascaded = targets.take(cascadeLimit)
+            val restIds = targets.drop(cascadeLimit).map { it.id }.toSet()
+
+            cascaded.forEachIndexed { index, item ->
+                if (index > 0) delay(16L)
+                _uiState.update { currentState ->
+                    currentState.copy(
+                        photos = currentState.photos.map { existing ->
+                            if (existing.id == item.id) {
+                                existing.copy(
+                                    transform = OrientationMath.compose(existing.transform, op),
+                                    isSelected = true,
+                                    savedResult = null,
+                                    errorMessage = null
+                                )
+                            } else {
+                                existing
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (restIds.isNotEmpty()) {
+                _uiState.update { currentState ->
+                    currentState.copy(
+                        photos = currentState.photos.map { existing ->
+                            if (existing.id in restIds && existing.id in targetIds) {
+                                existing.copy(
+                                    transform = OrientationMath.compose(existing.transform, op),
+                                    isSelected = true,
+                                    savedResult = null,
+                                    errorMessage = null
+                                )
+                            } else {
+                                existing
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
     fun invertAllRemaining() {
         val snapshot = _uiState.value.photos
         if (snapshot.isEmpty()) return
